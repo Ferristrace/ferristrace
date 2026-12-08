@@ -5,18 +5,27 @@ import { RouterProvider } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from 'react-oidc-context'
 import { Toaster } from 'sonner'
-import { methodsQuery } from '@/auth/api'
-import { isUnauthorized } from '@/auth/client'
-import { STALLED, createUserManager, isPublicPath, keepFresh, reauthenticate, safeTarget, signedOut } from '@/auth/oidc'
-import { SignedOut, SignInStalled, SignInUnavailable } from '@/pages/auth/SignInTrouble'
+import { accountQuery, methodsQuery } from '@/auth/api'
+import { isUnauthorized, wasOutdated } from '@/auth/client'
+import { STALLED, UNREACHABLE, createUserManager, isPublicPath, keepFresh, reauthenticate, safeTarget, signedOut, userManager } from '@/auth/oidc'
+import { sessionState } from '@/auth/renewal'
+import { ProviderUnreachable, SignedOut, SignInStalled, SignInUnavailable } from '@/pages/auth/SignInTrouble'
 import { ScopeProvider } from '@/lib/scope'
 import { ThemeProvider, useTheme } from '@/lib/theme'
 import { createAppRouter } from './routes'
 import './styles/globals.css'
 
+async function reloadOutdated() {
+  const user = await userManager()?.getUser()
+  if (!user || user.expired) return
+  const accountMissing = wasOutdated(queryClient.getQueryState(accountQuery.queryKey)?.error)
+  await queryClient.refetchQueries({ type: 'active', predicate: (query) => wasOutdated(query.state.error) }, { cancelRefetch: false })
+  if (accountMissing) await router.invalidate()
+}
+
 function toProvider(error: unknown) {
-  if (!isUnauthorized(error)) return
-  void reauthenticate(router.state.location.href)
+  if (wasOutdated(error)) void reloadOutdated()
+  if (isUnauthorized(error)) void reauthenticate(router.state.location.href)
 }
 
 const queryClient = new QueryClient({
@@ -33,22 +42,35 @@ function ThemedToaster() {
 }
 
 function Session({ children }: { children: React.ReactNode }) {
-  const { isLoading, isAuthenticated, error } = useAuth()
+  const { isLoading, isAuthenticated, user, error } = useAuth()
   const [stalled, setStalled] = useState(false)
+  const [unreachable, setUnreachable] = useState(false)
   const open = isPublicPath(window.location.pathname)
+  const state = sessionState({
+    loading: isLoading,
+    authenticated: isAuthenticated,
+    renewable: Boolean(user?.refresh_token),
+    signedOut: signedOut(),
+    open,
+  })
   useEffect(() => {
     const stall = () => setStalled(true)
+    const wait = () => setUnreachable(true)
     window.addEventListener(STALLED, stall)
-    return () => window.removeEventListener(STALLED, stall)
+    window.addEventListener(UNREACHABLE, wait)
+    return () => {
+      window.removeEventListener(STALLED, stall)
+      window.removeEventListener(UNREACHABLE, wait)
+    }
   }, [])
-  useEffect(() => keepFresh(() => void reauthenticate()), [])
+  useEffect(() => keepFresh(), [])
   useEffect(() => {
-    if (!isLoading && !isAuthenticated && !open) void reauthenticate()
-  }, [isLoading, isAuthenticated, open])
-  if (!isLoading && !isAuthenticated && !open && signedOut()) return <SignedOut />
+    if (state === 'absent') void reauthenticate()
+  }, [state])
+  if (state === 'absent' && signedOut()) return <SignedOut />
   if (stalled || (error && !open)) return <SignInStalled />
-  if (isLoading || (!isAuthenticated && !open)) return null
-  return children
+  if (state === 'renewing' && unreachable) return <ProviderUnreachable />
+  return state === 'ready' ? children : null
 }
 
 function App() {
@@ -71,11 +93,12 @@ async function start() {
     root.render(<StrictMode>{isPublicPath(window.location.pathname) ? <App /> : <SignInUnavailable />}</StrictMode>)
     return
   }
-  const userManager = createUserManager(methods.issuer, methods.client_id)
+  const manager = createUserManager(methods.issuer, methods.client_id)
+  manager.events.addUserLoaded(() => void reloadOutdated())
   root.render(
     <StrictMode>
       <AuthProvider
-        userManager={userManager}
+        userManager={manager}
         onSigninCallback={(user) => router.history.replace(safeTarget(user?.state))}
       >
         <Session>
