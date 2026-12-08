@@ -16,6 +16,8 @@ export const isUnauthorized = (error: unknown) => error instanceof ApiError && e
 
 export const wasOutdated = (error: unknown) => error instanceof ApiError && error.outdated
 
+export const replayOutdated = (failures: number, error: unknown) => failures === 0 && wasOutdated(error)
+
 export const because = (error: unknown, otherwise: string) =>
   error instanceof ApiError && error.body.length > 0 ? error.body : otherwise
 

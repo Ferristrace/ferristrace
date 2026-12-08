@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react'
 import { AuthProvider, useAuth } from 'react-oidc-context'
 import { Toaster } from 'sonner'
 import { accountQuery, methodsQuery } from '@/auth/api'
-import { isUnauthorized, wasOutdated } from '@/auth/client'
+import { isUnauthorized, replayOutdated, wasOutdated } from '@/auth/client'
 import { STALLED, UNREACHABLE, createUserManager, isPublicPath, keepFresh, reauthenticate, safeTarget, signedOut, userManager } from '@/auth/oidc'
 import { sessionState } from '@/auth/renewal'
 import { ProviderUnreachable, SignedOut, SignInStalled, SignInUnavailable } from '@/pages/auth/SignInTrouble'
@@ -31,7 +31,7 @@ function toProvider(error: unknown) {
 const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: toProvider }),
   mutationCache: new MutationCache({ onError: toProvider }),
-  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+  defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false }, mutations: { retry: replayOutdated } },
 })
 
 const router = createAppRouter(queryClient)
