@@ -82,7 +82,8 @@ Design
     `oidc-client-ts` and `react-oidc-context`, user in `localStorage`,
     code flow with PKCE S256, `redirect_uri` the app origin. Renewal by
     refresh token, one tab at a time under a Web Lock, 60 s before
-    expiry; a failed renewal sends the person to FerrisKey again.
+    expiry; a refused renewal sends the person to FerrisKey again, any
+    other failure keeps the session and is retried.
     `src/auth/client.ts` attaches the bearer and drops cookies and
     `x-requested-with`. Avatars and the organisation export are fetched
     with the bearer, not linked. The sessions screen leaves; sign-out is

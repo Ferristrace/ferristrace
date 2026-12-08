@@ -1,10 +1,15 @@
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
+import { hasAuthParams } from 'react-oidc-context'
+import { isOutdated, isRefusal, retryDelay } from './renewal'
 
 export const RENEW_MARGIN_SECONDS = 60
 const LOCK = 'ferristrace:session-renewal'
 const LOOP_GUARD_KEY = 'ferristrace.reauthenticatedAt'
 const LOOP_GUARD_MS = 30_000
 const SIGNED_OUT_KEY = 'ferristrace.signedOut'
+const PROVIDER_TIMEOUT_SECONDS = 10
+
+export const UNREACHABLE = 'ferristrace:provider-unreachable'
 
 let manager: UserManager | null = null
 
@@ -18,6 +23,7 @@ export function createUserManager(authority: string, clientId: string): UserMana
     scope: 'openid profile email',
     userStore: new WebStorageStateStore({ store: window.localStorage }),
     automaticSilentRenew: false,
+    requestTimeoutInSeconds: PROVIDER_TIMEOUT_SECONDS,
     revokeTokensOnSignout: true,
   })
   return manager
@@ -35,7 +41,7 @@ async function exclusively<T>(work: () => Promise<T>): Promise<T> {
   return navigator.locks ? navigator.locks.request(LOCK, work) : work()
 }
 
-async function renew(current: UserManager): Promise<User | null> {
+async function renewStored(current: UserManager): Promise<User | null> {
   return exclusively(async () => {
     const stored = await current.getUser()
     if (!stored) return null
@@ -47,17 +53,35 @@ async function renew(current: UserManager): Promise<User | null> {
   })
 }
 
+let failures = 0
+let retryAt = 0
+
+async function renew(current: UserManager): Promise<User | null> {
+  try {
+    const user = await renewStored(current)
+    failures = 0
+    retryAt = 0
+    if (!user) void reauthenticate()
+    return user
+  } catch (error) {
+    if (isRefusal(error)) {
+      void reauthenticate()
+      return null
+    }
+    failures += 1
+    retryAt = Date.now() + retryDelay(failures)
+    window.dispatchEvent(new Event(UNREACHABLE))
+    return null
+  }
+}
+
 let reading: Promise<string | null> | null = null
 
 async function readToken(current: UserManager): Promise<string | null> {
   const stored = await current.getUser()
   if (!stored) return null
-  if (!due(stored) || !stored.refresh_token) return stored.access_token
-  try {
-    return (await renew(current))?.access_token ?? stored.access_token
-  } catch {
-    return stored.access_token
-  }
+  if (!due(stored) || !stored.refresh_token || Date.now() < retryAt) return stored.access_token
+  return (await renew(current))?.access_token ?? stored.access_token
 }
 
 export function accessToken(): Promise<string | null> {
@@ -68,31 +92,30 @@ export function accessToken(): Promise<string | null> {
   return reading
 }
 
-export function keepFresh(onLost: () => void): () => void {
+export const sentOutdated = async (token: string | null) => isOutdated(token, await manager?.getUser())
+
+export function keepFresh(): () => void {
   const current = manager
   if (!current) return () => undefined
   let timer: ReturnType<typeof setTimeout> | undefined
   let stopped = false
 
-  const refresh = async () => {
-    try {
-      if ((await renew(current)) === null) onLost()
-    } catch {
-      onLost()
-    }
+  const refreshIn = (delay: number) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => void renew(current), Math.max(0, delay))
   }
 
   const plan = async () => {
     clearTimeout(timer)
     const user = await current.getUser()
     if (stopped || !user) return
-    timer = setTimeout(() => void refresh(), Math.max(0, secondsLeft(user) - RENEW_MARGIN_SECONDS) * 1000)
+    refreshIn((secondsLeft(user) - RENEW_MARGIN_SECONDS) * 1000)
   }
 
   const check = async () => {
     const user = await current.getUser()
     if (stopped || !user) return
-    if (due(user)) void refresh()
+    if (due(user)) void renew(current)
     else void plan()
   }
 
@@ -100,12 +123,16 @@ export function keepFresh(onLost: () => void): () => void {
     if (document.visibilityState === 'visible') void check()
   }
 
+  const retry = () => refreshIn(retryAt - Date.now())
+  const onOnline = () => void check()
   const unloaded = () => clearTimeout(timer)
   current.events.addUserLoaded(plan)
   current.events.addUserUnloaded(unloaded)
   document.addEventListener('visibilitychange', onVisible)
   window.addEventListener('focus', onVisible)
-  void check()
+  window.addEventListener('online', onOnline)
+  window.addEventListener(UNREACHABLE, retry)
+  if (!hasAuthParams()) void check()
 
   return () => {
     stopped = true
@@ -114,6 +141,8 @@ export function keepFresh(onLost: () => void): () => void {
     current.events.removeUserUnloaded(unloaded)
     document.removeEventListener('visibilitychange', onVisible)
     window.removeEventListener('focus', onVisible)
+    window.removeEventListener('online', onOnline)
+    window.removeEventListener(UNREACHABLE, retry)
   }
 }
 
@@ -134,7 +163,16 @@ export async function signIn(target: string): Promise<void> {
   await manager?.signinRedirect({ state: safeTarget(target) })
 }
 
-export async function reauthenticate(target: string = here()): Promise<void> {
+let leaving: Promise<void> | null = null
+
+export function reauthenticate(target: string = here()): Promise<void> {
+  leaving ??= toSignIn(target).finally(() => {
+    leaving = null
+  })
+  return leaving
+}
+
+async function toSignIn(target: string): Promise<void> {
   const current = manager
   if (!current || isPublicPath(window.location.pathname) || signedOut()) return
   const last = Number(window.sessionStorage.getItem(LOOP_GUARD_KEY))

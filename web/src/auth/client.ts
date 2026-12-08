@@ -1,17 +1,20 @@
 import { noteResponse } from '@/lib/offline'
-import { accessToken } from './oidc'
+import { accessToken, sentOutdated } from './oidc'
 
 export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly body: string,
+    readonly outdated = false,
   ) {
     super(`the server answered ${status}`)
     this.name = 'ApiError'
   }
 }
 
-export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401
+export const isUnauthorized = (error: unknown) => error instanceof ApiError && error.status === 401 && !error.outdated
+
+export const wasOutdated = (error: unknown) => error instanceof ApiError && error.outdated
 
 export const because = (error: unknown, otherwise: string) =>
   error instanceof ApiError && error.body.length > 0 ? error.body : otherwise
@@ -22,7 +25,10 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   if (token) headers.set('authorization', `Bearer ${token}`)
   const response = await fetch(path, { ...init, credentials: 'omit', headers })
   noteResponse(response)
-  if (!response.ok) throw new ApiError(response.status, (await response.text()).trim())
+  if (!response.ok) {
+    const outdated = response.status === 401 && (await sentOutdated(token))
+    throw new ApiError(response.status, (await response.text()).trim(), outdated)
+  }
   return response
 }
 

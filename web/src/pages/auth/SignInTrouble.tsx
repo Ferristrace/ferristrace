@@ -14,6 +14,16 @@ export function SignInStalled() {
   )
 }
 
+export function ProviderUnreachable() {
+  return (
+    <AuthFrame title="FerrisKey is not answering" intro="You are still signed in. FerrisTrace keeps trying and opens this page as soon as FerrisKey answers.">
+      <Button type="button" variant="primary" className="h-10 w-full" onClick={() => void signIn(here()).catch(() => undefined)}>
+        Sign in again
+      </Button>
+    </AuthFrame>
+  )
+}
+
 export function SignInUnavailable() {
   return (
     <AuthFrame title="Sign-in is unavailable">
