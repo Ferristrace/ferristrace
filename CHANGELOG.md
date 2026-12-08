@@ -4,6 +4,22 @@ All notable changes to FerrisTrace. Generated from the conventional commits betw
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
+### Added
+
+- **web**: Show section names and pages in an open sidebar (#431)
+
+### Fixed
+
+- **traces**: Make the status filter agree with the status shown (#422)
+- **web**: Keep the session when the access token has expired (#423)
+- **deps**: Bump serde_json to 1.0.157 for RUSTSEC-2026-0649 and 0650 (#424)
+- **deps**: Bump curve25519-dalek to 5.1.0 for RUSTSEC-2026-0620 (#425)
+- **web**: Clear the unreachable notice once the session is renewed (#426)
+- **web**: Replay a mutation once when its token was outdated (#427)
+- **deps**: Move off the yanked pin-project-lite 0.2.18 (#430)
+
 ## [0.1.0] - 2026-11-27
 
 ### Changed
