@@ -4,7 +4,7 @@ import { ErrorResponse, ErrorTimeout } from 'oidc-client-ts'
 import { load, stop } from './harness.ts'
 
 const { isRefusal, retryDelay, isOutdated, sessionState } = await load('auth/renewal.ts')
-const { ApiError, isUnauthorized } = await load('auth/client.ts')
+const { ApiError, isUnauthorized, replayOutdated } = await load('auth/client.ts')
 
 after(stop)
 
@@ -94,5 +94,21 @@ describe('isUnauthorized', () => {
 
   test('should be false when an outdated token is answered 401', () => {
     assert.equal(isUnauthorized(new ApiError(401, '', true)), false)
+  })
+})
+
+describe('replayOutdated', () => {
+  test('should replay a mutation once when its token was outdated', () => {
+    assert.equal(replayOutdated(0, new ApiError(401, '', true)), true)
+  })
+
+  test('should not replay it a second time', () => {
+    assert.equal(replayOutdated(1, new ApiError(401, '', true)), false)
+  })
+
+  test('should not replay a mutation refused for another reason', () => {
+    assert.equal(replayOutdated(0, new ApiError(401, '')), false)
+    assert.equal(replayOutdated(0, new ApiError(500, '')), false)
+    assert.equal(replayOutdated(0, new TypeError('Failed to fetch')), false)
   })
 })
