@@ -15,7 +15,7 @@ use crate::infrastructure::{InfraFilter, InfraReader, Resource, ResourceKind};
 use crate::issue::{Counted, Fingerprint, IssueFilter, IssueReader, Occurrence};
 use crate::releases::{Deploy, Release, ReleaseDetail, ReleaseFilter, ReleaseReader};
 use crate::store::StoreError;
-use crate::telemetry::{Span, TenantId, TraceId};
+use crate::telemetry::{Span, SpanStatus, TenantId, TraceId};
 
 const MILLI: u64 = 1_000_000;
 const OPENED_MS: u64 = 10_000_000_000;
@@ -224,6 +224,7 @@ fn trace(service: &str, duration_ms: u64, seed: u8) -> TraceSummary {
         trace_id: TraceId::try_from([seed; 16].as_slice()).expect("a trace"),
         root_service: service.into(),
         root_name: "POST /pay".into(),
+        status: SpanStatus::Error,
         status_code: Some(500),
         started_unix_nanos: (OPENED_MS + 1_000) * MILLI,
         duration_nanos: duration_ms * MILLI,

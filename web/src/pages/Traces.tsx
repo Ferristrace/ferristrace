@@ -20,13 +20,14 @@ import { DataTable } from '@/components/ft/datatable/DataTable'
 import { useDataTable, type Column } from '@/components/ft/datatable/useDataTable'
 import { formatMs } from '@/components/ft/datatable/model'
 import { EmptyState, PageHeader, ServiceDot } from '@/components/ft/bits'
-import { ANY, COUNTS, useTraces, type Sift, type TraceRow } from '@/data/traces'
+import { ANY, COUNTS, useTraces, type Sift, type SpanStatus, type TraceRow } from '@/data/traces'
 import { groupOf, measureOf, orderOf, tabOf, TABS, TAB_LABELS, type Definition, type Measure, type Order, type Tab } from '@/data/views'
 import { SeriesPanel } from '@/components/ft/SeriesPanel'
 import { TABLE_DEFAULT_GROUP, TablePanel } from '@/components/ft/TablePanel'
 import { Histogram } from '@/components/ft/Histogram'
 import { useZoom } from '@/lib/bounds'
 import { useSpans } from '@/data/spans'
+import { SpanStatusBadge } from '@/components/ft/SpanStatusBadge'
 import { SpansTable } from '@/components/ft/SpansTable'
 import { ValueMenu } from '@/components/ft/ValueMenu'
 import { isPlaced, NOWHERE, usePlacement } from '@/data/placement'
@@ -44,11 +45,8 @@ const NUMERIC = ['http_status_code', 'duration']
 
 const DEFAULT_COLUMNS = ['root', 'service', 'trace', 'duration', 'status', 'spans', 'started', 'timeline']
 
-function TraceStatus({ errors }: { errors: number }) {
-  return errors > 0
-    ? <span title={`${errors} errors`} className="inline-flex h-[18px] items-center rounded-sm border border-destructive-border bg-destructive-subtle px-1.5 font-mono text-[11px] font-semibold text-destructive-text">ERROR</span>
-    : <span className="inline-flex h-[18px] items-center rounded-sm border border-success-border bg-success-subtle px-1.5 font-mono text-[11px] font-semibold text-success-text">OK</span>
-}
+const STATUS_LABELS: Record<SpanStatus, string> = { ok: 'OK', unset: 'Unset', error: 'Error' }
+const STATUS_RANKS: Record<SpanStatus, number> = { ok: 0, unset: 1, error: 2 }
 
 const counts = (field: FieldRef) => 'built' in field && NUMERIC.includes(field.built)
 
@@ -128,10 +126,10 @@ export function Traces() {
     {
       id: 'status',
       header: 'Status',
-      sort: (t) => t.errors,
-      text: (t) => (t.errors > 0 ? 'Error' : 'OK'),
-      filter: { kind: 'values', noun: 'statuses', value: (t) => (t.errors > 0 ? 'Error' : 'OK') },
-      cell: (t) => <TraceStatus errors={t.errors} />,
+      sort: (t) => STATUS_RANKS[t.status],
+      text: (t) => STATUS_LABELS[t.status],
+      filter: { kind: 'values', noun: 'statuses', value: (t) => STATUS_LABELS[t.status] },
+      cell: (t) => <SpanStatusBadge status={t.status} title={t.errors > 0 ? `${t.errors} errors` : undefined} className="h-[18px] font-mono text-[11px]" />,
     },
     {
       id: 'code',

@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { EmptyState, ServiceDot, SeverityBadge, svcBg } from '@/components/ft/bits'
+import { SpanStatusBadge } from '@/components/ft/SpanStatusBadge'
 import { Switch } from '@/components/ui/switch'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Card, CardHeader, CardTitle } from '@/components/ui/card'
@@ -51,7 +52,7 @@ export function TraceDetail() {
       <nav aria-label="Breadcrumb" className="text-control"><Link to="/traces" className="underline underline-offset-2">Traces</Link><span className="text-faint-foreground"> / </span><span className="font-mono">{t.id.slice(0, 8)}…</span></nav>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-title">{t.root}</h1>
-        {t.errors ? <Badge variant="destructive"><CircleX />{t.errors} errors</Badge> : <Badge variant="success">OK</Badge>}
+        <SpanStatusBadge status={t.status}>{t.errors ? <><CircleX />{t.errors} errors</> : null}</SpanStatusBadge>
         <span className="inline-flex flex-wrap items-center gap-1.5 text-caption">
           <span className="rounded-full bg-muted px-2.5 font-mono leading-[22px]">{t.dur}</span>
           <span className="rounded-full bg-muted px-2.5 leading-[22px]">{t.spans} span{t.spans === 1 ? '' : 's'}</span>
@@ -140,7 +141,7 @@ export function TraceDetail() {
 function SpanDetails({ span: s, call, logs, filter, onPick, onOnlySpan }: { span: Span; call: LlmCall | undefined; logs: LogRecord[]; filter: Record<string, string>; onPick: (part: Partial<Placement>) => void; onOnlySpan: () => void }) {
   return (
     <>
-      <div className="flex flex-wrap gap-2"><Badge variant="outline" mono>{s.kind}</Badge>{s.err ? <Badge variant="destructive">ERROR</Badge> : <Badge variant="success">OK</Badge>}<Badge variant="outline" mono>{s.dur}</Badge></div>
+      <div className="flex flex-wrap gap-2"><Badge variant="outline" mono>{s.kind}</Badge><SpanStatusBadge status={s.status} /><Badge variant="outline" mono>{s.dur}</Badge></div>
       {s.events.map((e, at) =>
         e.exception ? (
           <div key={`exc-${at}`} className="rounded-md border border-destructive-border bg-destructive-subtle px-3 py-2 text-caption text-destructive-text">

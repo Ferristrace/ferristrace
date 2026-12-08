@@ -4,8 +4,8 @@ use clickhouse::Client;
 use ferristrace_clickhouse::{BatchLimits, ClickhouseMigrator, ClickhouseReader, ClickhouseSink};
 use ferristrace_domain::{
     AttributeFilter, AttributeKey, Clause, Expr, FacetFilter, Field, Measure, Number, Op, Query,
-    Scalar, Scope, SeriesFilter, SpanFilter, SpanOrder, SpanReader, SpanSink, TableFilter,
-    TenantId, TraceFilter, Value, Window,
+    Scalar, Scope, SeriesFilter, SpanFilter, SpanOrder, SpanReader, SpanSink, SpanStatus,
+    TableFilter, TenantId, TraceFilter, Value, Window,
 };
 use ferristrace_infra::FixedClock;
 use ferristrace_otlp::spans_of;
@@ -137,6 +137,10 @@ async fn sent(client: &Client, who: TenantId, seen: &[Seen]) {
             })
             .collect(),
     };
+    stored(client, who, request).await;
+}
+
+async fn stored(client: &Client, who: TenantId, request: ExportTraceServiceRequest) {
     let sink = ClickhouseSink::new(
         client,
         BatchLimits {
@@ -1072,4 +1076,191 @@ fn a_table_is_bounded_and_cannot_be_grouped_by_an_id_or_the_duration() {
     assert_eq!(filter.rows(), 20);
     assert_eq!(filter.clone().at_most(0).rows(), 1);
     assert_eq!(filter.at_most(10_000).rows(), 100);
+}
+
+#[derive(Clone, Copy)]
+struct Told {
+    trace: u8,
+    span: u8,
+    parent: Option<u8>,
+    service: &'static str,
+    code: i32,
+}
+
+const UNSET: i32 = 0;
+const OK: i32 = 1;
+const ERROR: i32 = 2;
+
+const ALL_UNSET: u8 = 1;
+const OK_OVER_UNSET: u8 = 2;
+const UNSET_OVER_OK: u8 = 3;
+const OK_OVER_ERROR: u8 = 4;
+const ERROR_ALONE: u8 = 5;
+
+fn told(trace: u8, span: u8, parent: Option<u8>, service: &'static str, code: i32) -> Told {
+    Told {
+        trace,
+        span,
+        parent,
+        service,
+        code,
+    }
+}
+
+async fn settled(name: &str) -> Option<ClickhouseReader> {
+    let client = prepared(name).await?;
+    let spans = [
+        told(ALL_UNSET, 2, None, "checkout", UNSET),
+        told(ALL_UNSET, 1, Some(2), "payments", UNSET),
+        told(OK_OVER_UNSET, 2, None, "checkout", OK),
+        told(OK_OVER_UNSET, 1, Some(2), "payments", UNSET),
+        told(UNSET_OVER_OK, 2, None, "checkout", UNSET),
+        told(UNSET_OVER_OK, 1, Some(2), "payments", OK),
+        told(OK_OVER_ERROR, 2, None, "checkout", OK),
+        told(OK_OVER_ERROR, 1, Some(2), "payments", ERROR),
+        told(ERROR_ALONE, 1, None, "checkout", ERROR),
+    ];
+    let resource_spans = spans
+        .iter()
+        .map(|one| {
+            let start = BASE + u64::from(one.trace) * SECOND + u64::from(one.span) * MILLI;
+            ResourceSpans {
+                resource: Some(Resource {
+                    attributes: vec![text("service.name", one.service)],
+                    ..Resource::default()
+                }),
+                scope_spans: vec![ScopeSpans {
+                    spans: vec![ProtoSpan {
+                        trace_id: vec![one.trace; 16],
+                        span_id: vec![one.span; 8],
+                        parent_span_id: one.parent.map(|id| vec![id; 8]).unwrap_or_default(),
+                        name: "work".to_owned(),
+                        kind: 2,
+                        start_time_unix_nano: start,
+                        end_time_unix_nano: start + MILLI,
+                        status: Some(Status {
+                            code: one.code,
+                            ..Status::default()
+                        }),
+                        ..ProtoSpan::default()
+                    }],
+                    ..ScopeSpans::default()
+                }],
+                ..ResourceSpans::default()
+            }
+        })
+        .collect();
+    stored(
+        &client,
+        tenant(MINE),
+        ExportTraceServiceRequest { resource_spans },
+    )
+    .await;
+    Some(ClickhouseReader::new(client))
+}
+
+fn status(op: Op, value: &str) -> Expr {
+    is(Field::Status, op, Value::One(word(value)))
+}
+
+#[tokio::test]
+async fn a_trace_is_in_error_when_a_span_failed_and_has_its_roots_status_otherwise() {
+    let Some(reader) = settled("ferristrace_query_settled_list").await else {
+        return;
+    };
+
+    let mut seen: Vec<(u8, SpanStatus)> = reader
+        .traces(tenant(MINE), &TraceFilter::over(the_hour()))
+        .await
+        .expect("the traces read")
+        .into_iter()
+        .map(|trace| (trace.trace_id.as_bytes()[0], trace.status))
+        .collect();
+    seen.sort_unstable_by_key(|(seed, _)| *seed);
+
+    assert_eq!(
+        seen,
+        vec![
+            (ALL_UNSET, SpanStatus::Unset),
+            (OK_OVER_UNSET, SpanStatus::Ok),
+            (UNSET_OVER_OK, SpanStatus::Unset),
+            (OK_OVER_ERROR, SpanStatus::Error),
+            (ERROR_ALONE, SpanStatus::Error),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_status_clause_selects_the_traces_shown_with_that_status() {
+    let Some(reader) = settled("ferristrace_query_settled_clause").await else {
+        return;
+    };
+    let several = |op, values: &[&str]| {
+        let many = values.iter().map(|value| word(value)).collect();
+        is(Field::Status, op, Value::Many(many))
+    };
+    let not = |expr| Expr::Not(Box::new(expr));
+    let cases = [
+        (status(Op::Eq, "ok"), vec![OK_OVER_UNSET]),
+        (
+            status(Op::Ne, "ok"),
+            vec![ALL_UNSET, UNSET_OVER_OK, OK_OVER_ERROR, ERROR_ALONE],
+        ),
+        (status(Op::Eq, "unset"), vec![ALL_UNSET, UNSET_OVER_OK]),
+        (status(Op::Eq, "error"), vec![OK_OVER_ERROR, ERROR_ALONE]),
+        (
+            status(Op::Ne, "error"),
+            vec![ALL_UNSET, OK_OVER_UNSET, UNSET_OVER_OK],
+        ),
+        (
+            not(status(Op::Eq, "error")),
+            vec![ALL_UNSET, OK_OVER_UNSET, UNSET_OVER_OK],
+        ),
+        (
+            several(Op::In, &["ok", "error"]),
+            vec![OK_OVER_UNSET, OK_OVER_ERROR, ERROR_ALONE],
+        ),
+        (
+            several(Op::NotIn, &["ok", "error"]),
+            vec![ALL_UNSET, UNSET_OVER_OK],
+        ),
+    ];
+
+    for (expr, expected) in cases {
+        let asked = format!("{expr:?}");
+        assert_eq!(
+            found(&reader, tenant(MINE), expr).await,
+            expected,
+            "{asked}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_status_clause_beside_a_service_still_asks_for_one_span() {
+    let Some(reader) = settled("ferristrace_query_settled_service").await else {
+        return;
+    };
+    let in_service = |service: &str, clause| {
+        Expr::All(vec![
+            is(Field::Service, Op::Eq, Value::One(word(service))),
+            clause,
+        ])
+    };
+
+    let payments = found(
+        &reader,
+        tenant(MINE),
+        in_service("payments", status(Op::Eq, "error")),
+    )
+    .await;
+    let checkout = found(
+        &reader,
+        tenant(MINE),
+        in_service("checkout", status(Op::Eq, "error")),
+    )
+    .await;
+
+    assert_eq!(payments, vec![OK_OVER_ERROR]);
+    assert_eq!(checkout, vec![ERROR_ALONE]);
 }

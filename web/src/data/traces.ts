@@ -7,13 +7,16 @@ import { NOWHERE, placed, type Placement } from '@/data/placement'
 import { bodyOf, type Node } from '@/lib/queryLang'
 import { boundsOf, useZoom, zoomKey, type Zoom } from '@/lib/bounds'
 
-export type TraceRow = { id: string; root: string; svc: string; code: number | null; start: string; startedAtMs: number; durationMs: number; dur: string; spans: number; errors: number }
-export type Span = { id: string; name: string; svc: string; depth: number; offset: number; width: number; dur: string; err: boolean; kind: string; attrs: [string, string][]; events: Happening[] }
+export type SpanStatus = 'ok' | 'error' | 'unset'
+
+export type TraceRow = { id: string; root: string; svc: string; status: SpanStatus; code: number | null; start: string; startedAtMs: number; durationMs: number; dur: string; spans: number; errors: number }
+export type Span = { id: string; name: string; svc: string; depth: number; offset: number; width: number; dur: string; status: SpanStatus; err: boolean; kind: string; attrs: [string, string][]; events: Happening[] }
 
 type Listed = {
   trace_id: string
   root_service: string
   root_name: string
+  status: SpanStatus
   status_code: number | null
   started_at_ms: number
   duration_us: number
@@ -29,7 +32,7 @@ type Laid = {
   service: string
   name: string
   kind: string
-  status: string
+  status: SpanStatus
   start_offset_us: number
   duration_us: number
   attributes: Record<string, string>
@@ -79,6 +82,7 @@ const clock = (ms: number) => new Date(ms).toTimeString().slice(0, 8) + `.${Stri
 export const listed = (trace: Listed): TraceRow => ({
   id: trace.trace_id,
   root: trace.root_name,
+  status: trace.status,
   code: trace.status_code,
   svc: trace.root_service,
   start: clock(trace.started_at_ms),
@@ -88,6 +92,12 @@ export const listed = (trace: Listed): TraceRow => ({
   spans: trace.spans,
   errors: trace.errors,
 })
+
+export function traceStatus(spans: Pick<Laid, 'parent_span_id' | 'status'>[]): SpanStatus {
+  if (spans.some((span) => span.status === 'error')) return 'error'
+  const root = spans.find((span) => !span.parent_span_id) ?? spans[0]
+  return root?.status ?? 'unset'
+}
 
 export function laidOut(trace: Waterfall): Span[] {
   const total = trace.duration_us || 1
@@ -114,6 +124,7 @@ export function laidOut(trace: Waterfall): Span[] {
       offset: (span.start_offset_us / total) * 100,
       width: Math.max((span.duration_us / total) * 100, 0.1),
       dur: dur(span.duration_us / 1000),
+      status: span.status,
       err: span.status === 'error',
       kind: span.kind.toUpperCase(),
       attrs: Object.entries(span.attributes),
@@ -215,6 +226,7 @@ export function useTrace(id: string | undefined): { row: TraceRow | undefined; s
     row: {
       id: data.trace_id,
       root: spans[0]?.name ?? '',
+      status: traceStatus(data.spans),
       code: codeOf(spans[0]?.attrs ?? []),
       svc: spans[0]?.svc ?? '',
       start: clock(data.started_at_ms),

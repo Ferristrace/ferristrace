@@ -15,7 +15,7 @@ use serde::Deserialize;
 use uuid::Uuid;
 
 use crate::clickhouse::placement::{Held, Placed};
-use crate::clickhouse::query::Compiled;
+use crate::clickhouse::query::{Compiled, TRACE_STATUS};
 use crate::clickhouse::{job_read, request_read, statement_read};
 
 const SERVED: &str = "FROM spans FINAL \
@@ -138,6 +138,7 @@ const SUMMARIES: &str = "SELECT \
      argMin(name, (parent_span_id IS NOT NULL, start_time)) AS root_name, \
      argMin(ifNull(http_status_code, 0), (parent_span_id IS NOT NULL, start_time)) \
        AS status_code, \
+     {status} AS trace_status, \
      toUnixTimestamp64Nano(min(start_time)) AS started_at, \
      toUnixTimestamp64Nano(max(end_time)) - toUnixTimestamp64Nano(min(start_time)) AS duration, \
      count() AS spans, \
@@ -324,6 +325,7 @@ struct SummaryRow {
     root_service: String,
     root_name: String,
     status_code: u16,
+    trace_status: String,
     started_at: i64,
     duration: i64,
     spans: u64,
@@ -652,12 +654,13 @@ impl SpanReader for ClickhouseReader {
         } else {
             format!(" AND trace_id IN ({})", placed.spans("trace_id"))
         };
-        let asked = Compiled::of(&filter.query);
+        let asked = Compiled::of_traces(&filter.query);
         let mut query = self
             .client
             .query(
                 &SUMMARIES
                     .replace("{order}", ordering(filter.order))
+                    .replace("{status}", TRACE_STATUS)
                     .replace("{placed}", &touched)
                     .replace("{queried}", &asked.traces_matching()),
             )
@@ -1036,6 +1039,7 @@ fn read_summary(row: SummaryRow) -> Result<TraceSummary, StoreError> {
         trace_id: a_trace(&row.trace_hex)?,
         root_service: row.root_service.into(),
         root_name: row.root_name.into(),
+        status: read_status(&row.trace_status),
         status_code: (row.status_code != 0).then_some(row.status_code),
         started_unix_nanos: unsigned(row.started_at),
         duration_nanos: unsigned(row.duration),
