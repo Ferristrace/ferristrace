@@ -3,7 +3,7 @@ import {
 } from 'lucide-react'
 
 export type NavItem = { label: string; to: string; icon: LucideIcon; keys?: string; badge?: boolean }
-export type NavAxis = { key: string; label: string; icon: LucideIcon; tabs: NavItem[] }
+export type NavAxis = { key: string; label: string; icon: LucideIcon; tabs: NavItem[]; heading?: string }
 
 export const AXES: NavAxis[] = [
   {
@@ -34,7 +34,7 @@ export const AXES: NavAxis[] = [
     tabs: [{ label: 'Dashboards', to: '/dashboards', icon: LayoutDashboard }],
   },
   {
-    key: 'services', label: 'Services', icon: Server,
+    key: 'services', label: 'Services', icon: Server, heading: 'Explore',
     tabs: [
       { label: 'Services', to: '/services', icon: LayoutGrid, keys: 'V' },
       { label: 'Service map', to: '/service-map', icon: Network },
@@ -73,3 +73,9 @@ export const sectionOf = (pathname: string): NavAxis | undefined => {
   const hits = AXES.flatMap((axis) => axis.tabs.filter((tab) => (tab.to === '/' ? pathname === '/' : pathname === tab.to || pathname.startsWith(`${tab.to}/`))).map((tab) => ({ axis, length: tab.to.length })))
   return hits.sort((one, other) => other.length - one.length)[0]?.axis
 }
+
+export const attentionOf = (axis: NavAxis, counts: Record<string, number>): number =>
+  axis.tabs.reduce((n, tab) => n + (tab.badge ? (counts[tab.to] ?? 0) : 0), 0)
+
+export const isExpanded = (toggled: Record<string, boolean>, key: string, current: string | undefined): boolean =>
+  toggled[key] ?? key === current

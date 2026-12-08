@@ -1,25 +1,40 @@
-import { Bell, Keyboard, LogOut, Moon, Settings, UserRound } from 'lucide-react'
+import { Fragment, useState } from 'react'
+import { Bell, ChevronRight, Keyboard, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Segmented } from '@/components/ui/segmented'
 import { Kbd, Avatar } from '@/components/ui/misc'
 import { Badge } from '@/components/ui/badge'
-import { AXES, sectionOf } from './nav'
+import { AXES, attentionOf, currentTab, isExpanded, sectionOf, type NavAxis } from './nav'
 import { useNavCounts } from './useNavCounts'
 import { initialsOf, nameOf } from '@/data/profile'
 import { useUnreadCount } from '@/data/notifications'
 import { useAccount, useOrganisations, useSignOut } from '@/auth/session'
 import { useTheme, type ThemePref } from '@/lib/theme'
+import { setRailOpen, useRailOpen } from '@/lib/rail'
 import { Link, isActivePath, useLocation, useNavigate } from '@/lib/router'
-import { cn } from '@/lib/utils'
 import { Logo } from '@/components/ft/Logo'
 
-const item = 'group relative flex size-10 items-center justify-center rounded-md text-muted-foreground no-underline hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring'
+const Count = ({ n }: { n: number }) => <span className="rail-count" aria-label={`${n} need attention`}>{n}</span>
 
-function Tip({ children }: { children: React.ReactNode }) {
-  return <span role="tooltip" className="pointer-events-none absolute left-[calc(100%+8px)] top-1/2 z-40 hidden -translate-y-1/2 whitespace-nowrap rounded-sm border border-line-strong bg-popover px-2 py-1 text-caption font-medium text-foreground shadow-md group-hover:block group-focus-visible:block">{children}</span>
+function Flyout({ axis, pathname, counts }: { axis: NavAxis; pathname: string; counts: Record<string, number> }) {
+  const current = currentTab(axis.tabs, pathname)
+  return (
+    <div className="rail-fly">
+      <div className="rail-fly-panel">
+        <span className="rail-fly-title">{axis.label}</span>
+        {axis.tabs.length > 1
+          ? axis.tabs.map((tab) => (
+              <Link key={tab.to} to={tab.to} aria-current={current?.to === tab.to ? 'page' : undefined} className="rail-fly-item">
+                <tab.icon className="size-3.5" aria-hidden />
+                <span className="flex-1">{tab.label}</span>
+                {tab.badge && counts[tab.to] ? <Count n={counts[tab.to]} /> : null}
+              </Link>
+            ))
+          : null}
+      </div>
+    </div>
+  )
 }
-
-const Marker = () => <span aria-hidden className="absolute -left-[7px] top-2 h-6 w-0.5 rounded-full bg-primary" />
 
 export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
   const { pathname } = useLocation()
@@ -30,39 +45,91 @@ export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
   const { pref, setPref } = useTheme()
   const navigate = useNavigate()
   const unread = useUnreadCount()
+  const open = useRailOpen()
+  const [toggled, setToggled] = useState<Record<string, boolean>>({})
   const who = account ? nameOf(account) : null
   const initials = who ? initialsOf(who) : '??'
   const onSettings = isActivePath(pathname, '/settings')
   const section = sectionOf(pathname)
+  const tab = section ? currentTab(section.tabs, pathname) : undefined
+  const flip = (key: string) => setToggled((was) => ({ ...was, [key]: !isExpanded(was, key, section?.key) }))
   return (
-    <aside className="sticky top-0 z-30 hidden h-screen w-[54px] shrink-0 flex-col items-center border-r bg-sidebar md:flex" aria-label="Primary">
-      <Link to="/" className="flex h-[51px] w-full shrink-0 items-center justify-center border-b text-foreground no-underline" aria-label="FerrisTrace home">
-        <Logo className="size-7" />
-      </Link>
-      <nav aria-label="Main" className="flex min-h-0 flex-1 flex-col items-center gap-1 py-2">
+    <aside className="rail hidden md:flex" data-open={open} aria-label="Primary">
+      <div className="rail-brand">
+        <Link to="/" className="rail-home" aria-label="FerrisTrace home">
+          <Logo className="size-7 shrink-0" />
+          <span className="rail-label rail-brand-name">FerrisTrace</span>
+        </Link>
+        <button type="button" className="rail-collapse" aria-label="Collapse the sidebar" title="Collapse the sidebar  [" onClick={() => setRailOpen(false)}>
+          <PanelLeftClose className="size-4" aria-hidden />
+        </button>
+      </div>
+      <nav aria-label="Main" className="rail-nav">
         {AXES.map((axis) => {
-          const on = section?.key === axis.key
-          const alert = axis.tabs.reduce((n, t) => n + (t.badge ? (counts[t.to] ?? 0) : 0), 0)
+          const here = section?.key === axis.key
+          const alert = attentionOf(axis, counts)
+          const grouped = open && axis.tabs.length > 1
+          const shown = grouped && isExpanded(toggled, axis.key, section?.key)
           return (
-            <Link key={axis.key} to={axis.tabs[0].to} aria-current={on ? 'page' : undefined} aria-label={axis.label} className={cn(item, on && 'bg-muted text-foreground')}>
-              {on ? <Marker /> : null}
-              <axis.icon className="size-[18px]" aria-hidden />
-              <Tip>{axis.label}</Tip>
-              {alert ? <span aria-label={`${alert} need attention`} className="absolute right-1.5 top-1.5 size-2 rounded-full bg-destructive ring-2 ring-sidebar" /> : null}
-            </Link>
+            <Fragment key={axis.key}>
+              {open && axis.heading ? <span className="rail-heading">{axis.heading}</span> : null}
+              <div className="rail-group">
+                {grouped ? (
+                  <button type="button" aria-expanded={shown} data-current={here && !shown} onClick={() => flip(axis.key)} className="rail-item">
+                    <axis.icon className="rail-icon" aria-hidden />
+                    <span className="rail-label">{axis.label}</span>
+                    {alert && !shown ? <Count n={alert} /> : null}
+                    <ChevronRight className="rail-chevron" aria-hidden />
+                  </button>
+                ) : (
+                  <Link to={axis.tabs[0].to} aria-current={here ? 'page' : undefined} aria-label={open ? undefined : axis.label} className="rail-item">
+                    <axis.icon className="rail-icon" aria-hidden />
+                    <span className="rail-label">{axis.label}</span>
+                    {alert ? <Count n={alert} /> : null}
+                  </Link>
+                )}
+                {shown ? (
+                  <ul className="rail-children">
+                    {axis.tabs.map((child) => (
+                      <li key={child.to}>
+                        <Link to={child.to} aria-current={here && tab?.to === child.to ? 'page' : undefined} className="rail-item rail-child">
+                          <span className="rail-label">{child.label}</span>
+                          {child.badge && counts[child.to] ? <Count n={counts[child.to]} /> : null}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
+                {open ? null : <Flyout axis={axis} pathname={pathname} counts={counts} />}
+              </div>
+            </Fragment>
           )
         })}
       </nav>
-      <div className="flex flex-col items-center gap-1 py-2">
-        <Link to="/settings" aria-label="Settings" aria-current={onSettings ? 'page' : undefined} className={cn(item, onSettings && 'bg-muted text-foreground')}>
-          {onSettings ? <Marker /> : null}
-          <Settings className="size-[18px]" aria-hidden />
-          <Tip>Settings</Tip>
-        </Link>
+      <div className="rail-foot">
+        {open ? null : (
+          <div className="rail-group">
+            <button type="button" className="rail-item" aria-label="Expand the sidebar" onClick={() => setRailOpen(true)}>
+              <PanelLeftOpen className="rail-icon" aria-hidden />
+            </button>
+            <div className="rail-fly"><div className="rail-fly-panel"><span className="rail-fly-title">Expand the sidebar <Kbd>[</Kbd></span></div></div>
+          </div>
+        )}
+        <div className="rail-group">
+          <Link to="/settings" aria-label={open ? undefined : 'Settings'} aria-current={onSettings ? 'page' : undefined} className="rail-item">
+            <Settings className="rail-icon" aria-hidden />
+            <span className="rail-label">Settings</span>
+          </Link>
+          {open ? null : <div className="rail-fly"><div className="rail-fly-panel"><span className="rail-fly-title">Settings</span></div></div>}
+        </div>
         <Popover>
           <PopoverTrigger asChild>
-            <button type="button" aria-label="Account menu" className="flex size-10 cursor-pointer items-center justify-center rounded-md bg-transparent hover:bg-muted data-[state=open]:bg-muted focus-visible:outline-2 focus-visible:outline-ring">
+            <button type="button" aria-label="Account menu" className="rail-item rail-account">
               <Avatar initials={initials} src={account?.photo} />
+              <span className="rail-label rail-who">
+                <span className="truncate">{who ?? 'Signed in'}</span>
+                <span className="truncate text-caption font-normal text-faint-foreground">{active ? `${active.name} · ${active.role}` : account?.email ?? ''}</span>
+              </span>
             </button>
           </PopoverTrigger>
           <PopoverContent side="right" align="end" className="w-[264px] p-1">
