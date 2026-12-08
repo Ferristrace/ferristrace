@@ -63,6 +63,7 @@ function Session({ children }: { children: React.ReactNode }) {
       window.removeEventListener(UNREACHABLE, wait)
     }
   }, [])
+  useEffect(() => setUnreachable(false), [user?.access_token])
   useEffect(() => keepFresh(), [])
   useEffect(() => {
     if (state === 'absent') void reauthenticate()
