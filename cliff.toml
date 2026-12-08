@@ -1,12 +1,23 @@
+[remote.github]
+owner = "Ferristrace"
+repo = "ferristrace"
+
 [changelog]
 header = ""
 body = """
 {% for group, commits in commits | group_by(attribute="group") %}
 ### {{ group }}
 {% for commit in commits %}
-- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message }}{% if commit.breaking %} — breaking{% endif %}
+- {% if commit.scope %}**{{ commit.scope }}**: {% endif %}{{ commit.message }}{% if commit.breaking %} — breaking{% endif %}{% if commit.remote.username %} by @{{ commit.remote.username }}{% endif %}
 {%- endfor %}
 {% endfor %}
+{%- set newcomers = github.contributors | filter(attribute="is_first_time", value=true) %}
+{%- if newcomers | length > 0 %}
+### New contributors
+{% for contributor in newcomers %}
+- @{{ contributor.username }} made their first contribution{% if contributor.pr_number %} in #{{ contributor.pr_number }}{% endif %}
+{%- endfor %}
+{% endif %}
 """
 footer = ""
 trim = true
