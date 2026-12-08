@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ALL_NAV } from './nav'
 import { useNavigate } from '@/lib/router'
+import { toggleRail } from '@/lib/rail'
 
 export function useGlobalShortcuts() {
   const [palette, setPalette] = useState(false)
@@ -16,6 +17,7 @@ export function useGlobalShortcuts() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setPalette(true); return }
       if (e.key === '/' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); setPalette(true); return }
       if (e.key === '?') { setShortcuts(true); return }
+      if (e.key === '[' && !e.metaKey && !e.ctrlKey && !e.altKey) { toggleRail(); return }
       if (g) {
         const to = goKeys[e.key.toLowerCase()]
         g = false

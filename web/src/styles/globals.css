@@ -39,6 +39,7 @@
   --elevation-lg:0 16px 40px -8px rgba(9,9,11,.20),0 4px 8px -4px rgba(9,9,11,.08);
   --overlay:rgba(9,9,11,.45);
   --panel-head:#f0f1f4; --line-strong:#cdd1da;
+  --rail-hover-bg:rgba(9,9,11,.05); --rail-fg-strong:var(--foreground);
   color-scheme: light;
   color: var(--foreground);
 }
@@ -70,6 +71,7 @@
   --elevation-lg:0 16px 40px -8px rgba(0,0,0,.7),0 0 0 1px rgba(255,255,255,.05);
   --overlay:rgba(0,0,0,.6);
   --panel-head:#16181d; --line-strong:#2b2e38;
+  --rail-hover-bg:rgba(255,255,255,.05); --rail-fg-strong:#f2f3f5;
   color-scheme: dark;
 }
 
@@ -193,4 +195,55 @@
   .sb-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 8px; border-radius: var(--radius-md); color: var(--foreground); text-align: left; cursor: pointer; }
   .sb-row:hover { background: var(--muted); }
   .sb-row:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+}
+
+/* Left rail. Open, 232px with names and sections that unfold. Closed, 56px of icons, each with a
+   panel on hover or focus that names it and lists its pages. */
+@layer components {
+  .rail { position: sticky; top: 0; z-index: 30; height: 100vh; flex: none; flex-direction: column; width: 232px; border-right: 1px solid var(--border); background: var(--bg-sidebar); }
+  .rail[data-open="false"] { width: 56px; }
+
+  .rail-brand { display: flex; flex: none; align-items: center; gap: 4px; height: 51px; padding: 0 8px 0 13px; border-bottom: 1px solid var(--border); }
+  .rail-home { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; color: var(--foreground); text-decoration: none; border-radius: var(--radius-md); }
+  .rail-brand-name { font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
+  .rail-collapse { display: grid; flex: none; place-items: center; width: 28px; height: 28px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted-foreground); cursor: pointer; }
+  .rail-collapse:hover { background: var(--rail-hover-bg); color: var(--rail-fg-strong); }
+
+  .rail-nav { display: flex; min-height: 0; flex: 1; flex-direction: column; gap: 2px; padding: 8px; overflow: hidden auto; scrollbar-width: thin; }
+  .rail-foot { display: flex; flex: none; flex-direction: column; gap: 2px; padding: 8px; border-top: 1px solid var(--border); }
+  .rail-heading { padding: 12px 12px 4px; color: var(--faint-foreground); font-size: 11px; font-weight: 500; line-height: 16px; }
+  .rail-group { position: relative; }
+
+  .rail-item { position: relative; display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 8px 0 12px; border: 0; border-radius: var(--radius-md); background: transparent; color: var(--muted-foreground); font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; text-align: left; text-decoration: none; white-space: nowrap; cursor: pointer; }
+  .rail-item:hover { background: var(--rail-hover-bg); color: var(--rail-fg-strong); }
+  .rail-item:focus-visible, .rail-home:focus-visible, .rail-collapse:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+  .rail-item:is([aria-current="page"], [data-current="true"], [data-state="open"]) { background: var(--muted); color: var(--rail-fg-strong); }
+  .rail-item:is([aria-current="page"], [data-current="true"])::before { content: ""; position: absolute; left: -8px; top: 7px; width: 2px; height: 18px; border-radius: 9999px; background: var(--primary); }
+  .rail-icon { flex: none; width: 16px; height: 16px; }
+  .rail-label { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .rail-chevron { flex: none; width: 14px; height: 14px; color: var(--faint-foreground); transition: transform 150ms ease; }
+  .rail-item[aria-expanded="true"] .rail-chevron { transform: rotate(90deg); }
+  .rail-count { display: grid; flex: none; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9999px; background: var(--destructive-subtle); color: var(--destructive-text); font-size: 11px; font-weight: 600; line-height: 1; }
+
+  .rail-children { display: flex; flex-direction: column; gap: 1px; margin: 2px 0 4px 20px; padding: 0 0 0 10px; border-left: 1px solid var(--border); list-style: none; }
+  .rail-child { height: 30px; padding-left: 10px; font-weight: 400; }
+  .rail-child:is([aria-current="page"])::before { left: -11px; top: 6px; }
+
+  .rail-account { height: 44px; padding-left: 8px; }
+  .rail-who { display: flex; flex-direction: column; line-height: 16px; }
+
+  .rail[data-open="false"] :is(.rail-label, .rail-collapse, .rail-chevron) { display: none; }
+  .rail[data-open="false"] .rail-brand { padding: 0 0 0 13px; }
+  .rail[data-open="false"] :is(.rail-nav, .rail-foot) { align-items: center; overflow: visible; }
+  .rail[data-open="false"] .rail-item { justify-content: center; width: 40px; height: 36px; padding: 0; }
+  .rail[data-open="false"] .rail-item::before { top: 9px; }
+  .rail[data-open="false"] .rail-item .rail-count { position: absolute; top: 5px; right: 6px; min-width: 0; width: 8px; height: 8px; padding: 0; overflow: hidden; background: var(--destructive); color: transparent; box-shadow: 0 0 0 2px var(--bg-sidebar); }
+
+  .rail-fly { position: absolute; top: -4px; left: 100%; z-index: 40; display: none; padding-left: 8px; }
+  .rail-group:is(:hover, :focus-within) > .rail-fly { display: block; }
+  .rail-fly-panel { display: flex; min-width: 184px; flex-direction: column; gap: 1px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--popover); box-shadow: var(--elevation-md); }
+  .rail-fly-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; color: var(--foreground); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .rail-fly-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--foreground); font-size: 13px; text-decoration: none; white-space: nowrap; }
+  .rail-fly-item:hover, .rail-fly-item:focus-visible { background: var(--muted); outline: none; }
+  .rail-fly-item[aria-current="page"] { background: var(--accent-subtle); color: var(--accent-text); }
 }
