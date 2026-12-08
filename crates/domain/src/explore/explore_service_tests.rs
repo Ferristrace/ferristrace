@@ -229,6 +229,7 @@ impl SpanReader for &Asked {
             trace_id: a_trace_id(),
             root_service: "checkout".into(),
             root_name: "pay".into(),
+            status: SpanStatus::Ok,
             status_code: None,
             started_unix_nanos: 1,
             duration_nanos: 2,

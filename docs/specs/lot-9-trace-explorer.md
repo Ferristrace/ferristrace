@@ -52,7 +52,8 @@ Design
     non-numeric value does not match.
     On the traces tab a trace matches when any of its spans in the
     window matches, as the placement does; its summary still covers the
-    whole trace. On the spans tab a span matches on its own.
+    whole trace. On the spans tab a span matches on its own. On the
+    traces tab `status` is the status of the trace (ADR 0041).
 
   API
     `POST /api/orgs/{org}/traces/search`

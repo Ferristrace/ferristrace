@@ -10,7 +10,19 @@ use crate::clickhouse::read::{nanos, uuid_of};
 
 const DURATION: &str = "(toUnixTimestamp64Nano(end_time) - toUnixTimestamp64Nano(start_time))";
 
-const SPANS_MATCHING: &str = " AND trace_id IN (SELECT trace_id FROM spans \
+pub(crate) const TRACE_STATUS: &str = "if(countIf(status = 'error') > 0, 'error', \
+   toString(argMin(status, (parent_span_id IS NOT NULL, start_time, span_id))))";
+
+const SETTLED: &str = " INNER JOIN (SELECT trace_id, {status} AS settled_status FROM spans FINAL \
+   WHERE tenant_id = ? \
+     AND start_time >= fromUnixTimestamp64Nano(?) AND start_time < fromUnixTimestamp64Nano(?) \
+     AND (? = 0 OR project_id = ?) \
+   GROUP BY trace_id) AS settled USING (trace_id)";
+
+const SETTLED_STATUS: &str = "multiIf(settled_status != 'error', settled_status, \
+   status = 'error', 'error', NULL)";
+
+const SPANS_MATCHING: &str = " AND trace_id IN (SELECT trace_id FROM spans{settled} \
    WHERE tenant_id = ? \
      AND start_time >= fromUnixTimestamp64Nano(?) AND start_time < fromUnixTimestamp64Nano(?) \
      AND (? = 0 OR project_id = ?) AND ({expression}))";
@@ -66,12 +78,14 @@ pub(crate) struct Compiled {
     expression: String,
     params: Vec<Param>,
     table: Table,
+    settled: bool,
 }
 
 impl Compiled {
-    pub(crate) fn of(query: &Query) -> Self {
+    pub(crate) fn of_traces(query: &Query) -> Self {
         let mut compiled = Self::default();
         if let Some(expr) = query.filter() {
+            compiled.settled = asks_status(expr);
             compiled.expression = compiled.expr(expr);
         }
         compiled
@@ -174,7 +188,14 @@ impl Compiled {
         if self.is_empty() {
             return String::new();
         }
-        SPANS_MATCHING.replace("{expression}", &self.expression)
+        let settled = if self.settled {
+            SETTLED.replace("{status}", TRACE_STATUS)
+        } else {
+            String::new()
+        };
+        SPANS_MATCHING
+            .replace("{settled}", &settled)
+            .replace("{expression}", &self.expression)
     }
 
     pub(crate) fn bind_matching(
@@ -187,12 +208,15 @@ impl Compiled {
         if self.is_empty() {
             return statement;
         }
-        statement = statement
-            .bind(tenant.as_uuid())
-            .bind(nanos(window.from_unix_nanos()))
-            .bind(nanos(window.to_unix_nanos()))
-            .bind(u8::from(project.is_some()))
-            .bind(uuid_of(project));
+        let scopes = if self.settled { 2 } else { 1 };
+        for _ in 0..scopes {
+            statement = statement
+                .bind(tenant.as_uuid())
+                .bind(nanos(window.from_unix_nanos()))
+                .bind(nanos(window.to_unix_nanos()))
+                .bind(u8::from(project.is_some()))
+                .bind(uuid_of(project));
+        }
         for param in &self.params {
             statement = statement.bind(param);
         }
@@ -445,7 +469,11 @@ impl Compiled {
     }
 
     fn condition(&mut self, condition: &Clause) -> String {
-        let column = Column::of(condition.field(), self.table);
+        let column = if self.settled && *condition.field() == Field::Status {
+            Column::Plain(SETTLED_STATUS)
+        } else {
+            Column::of(condition.field(), self.table)
+        };
         match condition.test() {
             Test::Eq(scalar) => self.equals(&column, scalar),
             Test::Ne(scalar) => format!("NOT ({})", self.equals(&column, scalar)),
@@ -529,6 +557,14 @@ impl Compiled {
                 format!("(mapContains(attributes, {first}) OR mapContains(resource, {second}))")
             }
         }
+    }
+}
+
+fn asks_status(expr: &Expr) -> bool {
+    match expr {
+        Expr::Is(clause) => *clause.field() == Field::Status,
+        Expr::Not(inner) => asks_status(inner),
+        Expr::All(parts) | Expr::Any(parts) => parts.iter().any(asks_status),
     }
 }
 
