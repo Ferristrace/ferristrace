@@ -19,4 +19,4 @@ In the trace search, a `status` clause reads that status. In a trace that failed
 ## Consequences
 - Gains: what the status column shows and what the status filter selects agree.
 - Costs: a trace search with a `status` clause groups the spans of the window by trace once more. Most traces turn from a green badge to a neutral one. `service = payments AND status != error` no longer returns a trace where another service failed; the spans tab answers that question.
-- What becomes harder: the status facet and the histogram count spans by their own status, so their figures are not numbers of traces.
+- What becomes harder: the status facet and the histogram count spans by their own status, so their figures are not numbers of traces. The list and the search see only the spans inside the window, and the trace page sees the whole trace: a trace whose root started before the window can be `unset` in the list and `ok` on its page.
