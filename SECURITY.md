@@ -46,7 +46,7 @@ are no backports to earlier ones.
 | --- | --- |
 | The latest `0.x` release | Yes |
 | Anything earlier | No, upgrade |
-| `main` and `develop` | Yes, report what you find there |
+| `main` | Yes, report what you find there |
 
 ## Scope
 
