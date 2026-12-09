@@ -7,7 +7,7 @@ export function AuthFrame({ title, intro, children, footer }: { title: string; i
     <div className="grid min-h-screen bg-background md:grid-cols-2">
       <div className="flex min-h-screen flex-col px-6 py-8 md:px-12">
         <div className="flex items-center gap-2.5 text-heading">
-          <Logo className="size-7" />
+          <Logo className="h-[14px] w-[26px]" />
           FerrisTrace
         </div>
         <div className="flex flex-1 items-center justify-center py-10">

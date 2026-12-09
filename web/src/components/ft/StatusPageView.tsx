@@ -149,7 +149,7 @@ export function StatusPageView({ view, compact, subscribe }: { view: PublicStatu
         )}
         {!compact && subscribe ? <SubscribeForm subscribe={subscribe} /> : null}
       </main>
-      <footer className="border-t"><div className="mx-auto flex max-w-[720px] items-center gap-2 px-4 py-5 text-caption text-muted-foreground md:px-0"><span className="flex-1" /><Logo className="size-4" />Powered by FerrisTrace</div></footer>
+      <footer className="border-t"><div className="mx-auto flex max-w-[720px] items-center gap-2 px-4 py-5 text-caption text-muted-foreground md:px-0"><span className="flex-1" /><Logo className="h-[14px] w-[26px]" />Powered by FerrisTrace</div></footer>
     </div>
   )
 }
