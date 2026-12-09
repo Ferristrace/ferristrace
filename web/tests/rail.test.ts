@@ -49,4 +49,13 @@ describe('a section of the rail', () => {
     const incidents = nav.AXES.find((axis) => axis.key === 'incidents')!
     assert.equal(nav.attentionOf(incidents, { '/incidents': 1, '/issues': 3, '/incidents/insights': 9 }), 4)
   })
+
+  test('should mark only the deepest page that holds the current path', () => {
+    const page = (pathname: string) => nav.currentTab(nav.ALL_NAV, pathname)?.label
+    assert.equal(page('/incidents/insights'), 'Insights')
+    assert.equal(page('/incidents/42'), 'Incidents')
+    assert.equal(page('/infra/kubernetes'), 'Kubernetes')
+    assert.equal(page('/infra'), 'Overview')
+    assert.equal(page('/ai'), 'AI')
+  })
 })
