@@ -41,7 +41,7 @@ export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
     <aside className="rail hidden md:flex" data-open={open} aria-label="Primary">
       <div className="rail-brand">
         <Link to="/" className="rail-home" aria-label="FerrisTrace home">
-          <Logo className="size-7 shrink-0" />
+          <Logo className="h-[14px] w-[26px] shrink-0" />
           <span className="rail-label rail-brand-name">FerrisTrace</span>
         </Link>
         <button type="button" className="rail-collapse" aria-label="Collapse the sidebar" title="Collapse the sidebar  [" onClick={() => setRailOpen(false)}>

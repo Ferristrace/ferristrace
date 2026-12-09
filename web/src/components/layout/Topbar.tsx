@@ -66,7 +66,7 @@ export function Topbar({ onPalette, mock, timed }: { onPalette: () => void; mock
   const here = pathname.startsWith('/settings') ? 'Settings' : pathname === '/notifications' ? 'Notifications' : section ? (currentTab(section.tabs, pathname)?.label ?? section.label) : null
   return (
     <header className="sticky top-0 z-20 flex h-[51px] shrink-0 items-center gap-1.5 border-b bg-background/95 pl-[max(16px,env(safe-area-inset-left))] pr-[max(12px,env(safe-area-inset-right))] backdrop-blur md:gap-2 md:px-4">
-      <Link to="/" className="text-foreground md:hidden" aria-label="FerrisTrace home"><Logo className="size-7" /></Link>
+      <Link to="/" className="text-foreground md:hidden" aria-label="FerrisTrace home"><Logo className="h-[14px] w-[26px]" /></Link>
       <OrganisationSwitcher />
       <span className="hidden text-faint-foreground sm:inline" aria-hidden>/</span>
       <Popover>
