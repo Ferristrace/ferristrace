@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Sheet, SheetContent } from '@/components/ui/sheet'
 import { Segmented } from '@/components/ui/segmented'
 import { Avatar } from '@/components/ui/misc'
-import { AXES, sectionOf } from './nav'
+import { ALL_NAV, AXES, currentTab, sectionOf } from './nav'
 import { useIncidents } from '@/data/incidents'
 import { useAlerts } from '@/data/alerts'
 import { initialsOf, nameOf } from '@/data/profile'
@@ -36,6 +36,7 @@ export function MobileTabs() {
   const signingOut = useSignOut()
   const { pref, setPref } = useTheme()
   const section = sectionOf(pathname)?.key
+  const page = currentTab(ALL_NAV, pathname)
   const tabs = TABS
   const isOn = (t: (typeof TABS)[number]) => (section ? t.sections.includes(section) : false)
   const elsewhere = !tabs.some(isOn)
@@ -72,18 +73,18 @@ export function MobileTabs() {
                 <span className="px-3 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[.05em] text-muted-foreground">{group.label}</span>
                 <div className="grid grid-cols-2 gap-1">
                   {group.tabs.map((item) => (
-                    <NavLink
+                    <Link
                       key={item.to}
                       to={item.to}
-                      end={item.to === '/'}
                       onClick={close}
-                      className={({ isActive }) => cn('flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[15px] font-semibold text-foreground no-underline active:bg-muted', isActive && 'bg-muted')}
+                      aria-current={item === page ? 'page' : undefined}
+                      className={cn('flex min-h-11 items-center gap-2.5 rounded-lg px-3 text-[15px] font-semibold text-foreground no-underline active:bg-muted', item === page && 'bg-muted')}
                     >
                       <item.icon className="size-[18px] shrink-0 text-muted-foreground" aria-hidden />
                       <span className="min-w-0 flex-1 truncate">{item.label}</span>
                       {item.to === '/alerts' && firing ? <span className="rounded-full bg-destructive-subtle px-1.5 font-mono text-[11px] font-semibold text-destructive-text">{firing}</span> : null}
                       {item.to === '/incidents' && ongoing ? <span className="rounded-full bg-destructive-subtle px-1.5 font-mono text-[11px] font-semibold text-destructive-text">{ongoing}</span> : null}
-                    </NavLink>
+                    </Link>
                   ))}
                 </div>
               </div>

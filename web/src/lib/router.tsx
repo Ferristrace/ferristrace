@@ -6,7 +6,7 @@ type AnchorProps = Omit<ComponentProps<'a'>, 'href'>
 export { Outlet }
 
 export function Link({ to, search, ...props }: AnchorProps & { to: string; search?: Record<string, string> }) {
-  return <RouterLink to={to as never} search={search as never} {...props} />
+  return <RouterLink to={to as never} search={search as never} activeOptions={{ exact: true }} {...props} />
 }
 
 export const isActivePath = (pathname: string, to: string, end = false) =>
