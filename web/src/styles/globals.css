@@ -241,9 +241,6 @@
 
   .rail-fly { position: absolute; top: -4px; left: 100%; z-index: 40; display: none; padding-left: 8px; }
   .rail-group:is(:hover, :focus-within) > .rail-fly { display: block; }
-  .rail-fly-panel { display: flex; min-width: 184px; flex-direction: column; gap: 1px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--popover); box-shadow: var(--elevation-md); }
+  .rail-fly-panel { display: flex; flex-direction: column; gap: 1px; padding: 4px; border: 1px solid var(--line-strong); border-radius: var(--radius-md); background: var(--popover); box-shadow: var(--elevation-md); }
   .rail-fly-title { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 8px; color: var(--foreground); font-size: 13px; font-weight: 600; white-space: nowrap; }
-  .rail-fly-item { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 8px; border-radius: var(--radius-sm); color: var(--foreground); font-size: 13px; text-decoration: none; white-space: nowrap; }
-  .rail-fly-item:hover, .rail-fly-item:focus-visible { background: var(--muted); outline: none; }
-  .rail-fly-item[aria-current="page"] { background: var(--accent-subtle); color: var(--accent-text); }
 }

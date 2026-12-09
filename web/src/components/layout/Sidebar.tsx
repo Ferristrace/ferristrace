@@ -1,10 +1,10 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useState, type ReactNode } from 'react'
 import { Bell, ChevronRight, Keyboard, LogOut, Moon, PanelLeftClose, PanelLeftOpen, Settings, UserRound } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Segmented } from '@/components/ui/segmented'
 import { Kbd, Avatar } from '@/components/ui/misc'
 import { Badge } from '@/components/ui/badge'
-import { AXES, attentionOf, currentTab, isExpanded, sectionOf, type NavAxis } from './nav'
+import { AXES, attentionOf, currentTab, isExpanded, sectionOf } from './nav'
 import { useNavCounts } from './useNavCounts'
 import { initialsOf, nameOf } from '@/data/profile'
 import { useUnreadCount } from '@/data/notifications'
@@ -16,25 +16,9 @@ import { Logo } from '@/components/ft/Logo'
 
 const Count = ({ n }: { n: number }) => <span className="rail-count" aria-label={`${n} need attention`}>{n}</span>
 
-function Flyout({ axis, pathname, counts }: { axis: NavAxis; pathname: string; counts: Record<string, number> }) {
-  const current = currentTab(axis.tabs, pathname)
-  return (
-    <div className="rail-fly">
-      <div className="rail-fly-panel">
-        <span className="rail-fly-title">{axis.label}</span>
-        {axis.tabs.length > 1
-          ? axis.tabs.map((tab) => (
-              <Link key={tab.to} to={tab.to} aria-current={current?.to === tab.to ? 'page' : undefined} className="rail-fly-item">
-                <tab.icon className="size-3.5" aria-hidden />
-                <span className="flex-1">{tab.label}</span>
-                {tab.badge && counts[tab.to] ? <Count n={counts[tab.to]} /> : null}
-              </Link>
-            ))
-          : null}
-      </div>
-    </div>
-  )
-}
+const Flyout = ({ label }: { label: ReactNode }) => (
+  <div className="rail-fly"><div className="rail-fly-panel"><span className="rail-fly-title">{label}</span></div></div>
+)
 
 export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
   const { pathname } = useLocation()
@@ -100,7 +84,7 @@ export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
                     ))}
                   </ul>
                 ) : null}
-                {open ? null : <Flyout axis={axis} pathname={pathname} counts={counts} />}
+                {open ? null : <Flyout label={axis.label} />}
               </div>
             </Fragment>
           )
@@ -112,7 +96,7 @@ export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
             <button type="button" className="rail-item" aria-label="Expand the sidebar" onClick={() => setRailOpen(true)}>
               <PanelLeftOpen className="rail-icon" aria-hidden />
             </button>
-            <div className="rail-fly"><div className="rail-fly-panel"><span className="rail-fly-title">Expand the sidebar <Kbd>[</Kbd></span></div></div>
+            <Flyout label={<>Expand the sidebar <Kbd>[</Kbd></>} />
           </div>
         )}
         <div className="rail-group">
@@ -120,7 +104,7 @@ export function Sidebar({ onOpenShortcuts }: { onOpenShortcuts: () => void }) {
             <Settings className="rail-icon" aria-hidden />
             <span className="rail-label">Settings</span>
           </Link>
-          {open ? null : <div className="rail-fly"><div className="rail-fly-panel"><span className="rail-fly-title">Settings</span></div></div>}
+          {open ? null : <Flyout label="Settings" />}
         </div>
         <Popover>
           <PopoverTrigger asChild>
