@@ -2,7 +2,7 @@ name: supply-chain
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main]
   pull_request:
     paths:
       - Cargo.lock

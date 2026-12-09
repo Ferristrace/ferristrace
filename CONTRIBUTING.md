@@ -27,7 +27,7 @@ commit author. Forgot it?
 
 ```sh
 git commit -s --amend --no-edit      # the last commit
-git rebase --signoff origin/develop  # every commit on your branch
+git rebase --signoff origin/main     # every commit on your branch
 ```
 
 CI refuses a pull request whose commits are not signed off, one by one, so
@@ -117,8 +117,8 @@ existing ones use. If a change makes an ADR wrong, the change fixes the ADR.
 
 ## Pull requests
 
-1. Branch off `develop`, and open the pull request against `develop`.
-   `main` is the released branch.
+1. Branch off `main`, and open the pull request against `main`.
+   A release is a tag on `main`.
 2. One theme per pull request. If it has two, it is two pull requests.
 3. Commits are conventional and lowercase: `feat(orgs): ...`,
    `fix(photos): ...`, `test(storage): ...`, `docs: ...`, with `!` for a

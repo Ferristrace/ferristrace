@@ -14,7 +14,7 @@ on:
       - docs/mcp/**
       - web/**
   push:
-    branches: [main, develop]
+    branches: [main]
     paths:
       - .github/workflows/docker.yaml
       - .dockerignore
@@ -103,7 +103,7 @@ jobs:
           echo "run=$run push=$push"
           echo "$builds" | jq -r '.[] | "\(.name) \(.arch)"'
 
-  # Main and develop write the layer cache; every other run reads it and
+  # Main writes the layer cache; every other run reads it and
   # writes nothing, so a pull request reuses main's compiled dependencies
   # and, when it leaves the Rust code alone, main's compiled binaries too.
   build:
@@ -120,7 +120,7 @@ jobs:
         include: ${{ fromJSON(needs.plan.outputs.builds) }}
     env:
       CACHE_SCOPE: ${{ matrix.name }}-${{ matrix.arch }}
-      WRITES_CACHE: ${{ github.event_name == 'push' && (github.ref_name == 'main' || github.ref_name == 'develop') }}
+      WRITES_CACHE: ${{ github.event_name == 'push' && github.ref_name == 'main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

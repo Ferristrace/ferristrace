@@ -4,7 +4,7 @@ What the number means is [ADR 0018](adr/0018-a-version-is-cut-from-a-tag-that-ma
 
 ## Before
 
-1. `develop` is green. Every job, not most of them.
+1. `main` is green. Every job, not most of them.
 2. Decide the number. Pre-1.0: a breaking change bumps the minor, everything else the patch. ADR 0018 lists what counts as breaking, and the list is about config keys, CLI flags, API fields, OTLP endpoints and migrations, not about how much code moved.
 3. Read what the changelog will say. Every pull request prints it in its job summary, under *What the next release would say*. A release whose notes read badly is usually a commit subject that reads badly.
 
@@ -17,15 +17,14 @@ The version bump is its own pull request, because the release refuses to publish
 #    appVersion in charts/ferristrace/Chart.yaml to the same number
 git switch -c chore/release-0.2.0
 git commit -s -am "chore(release): 0.2.0"
-gh pr create --base develop --fill
+gh pr create --base main --fill
 ```
 
-Merge it once CI is green, then move `main` and tag it:
+Merge it once CI is green, then tag the merge on `main`:
 
 ```sh
 git switch main
-git merge --ff-only develop
-git push
+git pull --ff-only
 git tag -a v0.2.0 -m "v0.2.0"
 git push origin v0.2.0
 ```
