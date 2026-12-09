@@ -67,6 +67,7 @@ function useKubernetesSearch() {
     void navigate({
       to: HERE as never,
       replace: true,
+      resetScroll: false,
       search: ((was: Record<string, unknown>) => {
         const next: Record<string, unknown> = { ...was, ...part }
         for (const key of Object.keys(next)) if (next[key] === undefined || next[key] === '') delete next[key]
