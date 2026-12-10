@@ -127,8 +127,8 @@ export function MetricChart({ title, kind = 'Time series', series, exemplars, un
                   return (
                     <span key={keys[i]} className="flex items-center gap-1.5">
                       <span className="size-2 shrink-0 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} aria-hidden />
-                      <span className="truncate font-mono">{keys[i]}</span>
-                      <span className="ml-auto pl-2 font-mono font-semibold">{point[1] === null ? 'no data' : formatValue(point[1], unit)}</span>
+                      <span className="min-w-0 truncate font-mono">{keys[i]}</span>
+                      <span className="ml-auto shrink-0 whitespace-nowrap pl-2 font-mono font-semibold">{point[1] === null ? 'no data' : formatValue(point[1], unit)}</span>
                     </span>
                   )
                 })}

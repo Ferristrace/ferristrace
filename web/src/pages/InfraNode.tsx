@@ -14,27 +14,26 @@ import { NOWHERE, placementSearch } from '@/data/placement'
 import { ApiError, because } from '@/auth/client'
 import { cn } from '@/lib/utils'
 import { PodTable, Seen, Stat, health, millicores, type SortKey } from './Infra'
+import { UsageByPod, type Measure } from './NodeUsage'
 
 const RANGES = [['15 min', 15 * 60_000], ['1 h', 60 * 60_000], ['6 h', 6 * 60 * 60_000], ['24 h', 24 * 60 * 60_000]] as const
 type RangeLabel = (typeof RANGES)[number][0]
 
-type Chart = { title: string; metric: string; unit: string; scale: number; groupBy?: string[] }
+type Chart = { title: string; metric: string; unit: string; scale: number }
 
 const CHARTS: Chart[] = [
   { title: 'CPU', metric: 'k8s.node.cpu.usage', unit: 'm', scale: 1000 },
   { title: 'Memory working set', metric: 'k8s.node.memory.working_set', unit: 'MiB', scale: 1 / (1024 * 1024) },
-  { title: 'CPU by pod', metric: 'k8s.pod.cpu.usage', unit: 'm', scale: 1000, groupBy: ['k8s.pod.name'] },
-  { title: 'Memory by pod', metric: 'k8s.pod.memory.working_set', unit: 'MiB', scale: 1 / (1024 * 1024), groupBy: ['k8s.pod.name'] },
 ]
 
 const scaled = (lines: MetricLine[], by: number): MetricLine[] =>
   lines.map((line) => ({
-    labels: line.labels['k8s.pod.name'] ? { pod: line.labels['k8s.pod.name'] } : line.labels,
+    labels: line.labels,
     points: line.points.map(([t, v]) => [t, v === null ? null : Math.round(v * by * 10) / 10]),
   }))
 
 function NodeChart({ chart, node, cluster, rangeMs }: { chart: Chart; node: string; cluster: string; rangeMs: number }) {
-  const query = useMemo<MetricQuery>(() => ({ name: chart.metric, rangeMs, fromMs: null, toMs: null, groupBy: chart.groupBy ?? [], agg: 'avg' }), [chart, rangeMs])
+  const query = useMemo<MetricQuery>(() => ({ name: chart.metric, rangeMs, fromMs: null, toMs: null, groupBy: [], agg: 'avg' }), [chart, rangeMs])
   const placement = useMemo(() => ({ ...NOWHERE, node, cluster }), [node, cluster])
   const { result, pending, failed } = useMetricSeries(query, placement)
   const series = useMemo(() => scaled(result?.series ?? [], chart.scale).sort((a, b) => labelOf(a.labels).localeCompare(labelOf(b.labels))), [result, chart.scale])
@@ -76,11 +75,13 @@ export function KubernetesNode() {
   const range = (useSearchParam('range') as RangeLabel | undefined) ?? '1 h'
   const sort = (useSearchParam('sort') as SortKey | undefined) ?? 'name'
   const desc = useSearchParam('dir') === 'desc'
+  const measure: Measure = useSearchParam('usage') === 'cpu' ? 'cpu' : 'memory'
   const rangeMs = RANGES.find(([label]) => label === range)?.[1] ?? 60 * 60_000
   const set = (part: Record<string, string | undefined>) =>
     void navigate({
       to: `/infra/kubernetes/nodes/${encodeURIComponent(node)}` as never,
       replace: true,
+      resetScroll: false,
       search: ((was: Record<string, unknown>) => {
         const next: Record<string, unknown> = { ...was, ...part }
         for (const key of Object.keys(next)) if (next[key] === undefined || next[key] === '') delete next[key]
@@ -157,6 +158,7 @@ export function KubernetesNode() {
         <div className="grid gap-3 lg:grid-cols-2">
           {CHARTS.map((chart) => <NodeChart key={chart.metric} chart={chart} node={node} cluster={cluster} rangeMs={rangeMs} />)}
         </div>
+        <UsageByPod node={node} cluster={cluster} rangeMs={rangeMs} pods={pods} measure={measure} onMeasure={(value) => set({ usage: value === 'memory' ? undefined : value })} />
       </section>
 
       <section aria-labelledby="pods-here" className="flex flex-col gap-3">
