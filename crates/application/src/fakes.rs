@@ -36,6 +36,7 @@ impl Stack for Probing {
     type Repos = Recording;
     type Clock = Inert;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Inert;
     type IssueStore = Inert;

@@ -322,6 +322,7 @@ where
     type Repos = R;
     type Clock = Inert;
     type Mailer = M;
+    type Pusher = Inert;
     type Photos = P;
     type SpanStore = Inert;
     type IssueStore = Inert;

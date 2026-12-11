@@ -95,6 +95,7 @@ tower-http = { version = "0.7.1", features = ["decompression-gzip", "fs", "limit
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
 uuid = { version = "1.28.0", features = ["v4", "serde"] }
+web-push-native = { version = "0.6.0", default-features = false }
 zeroize = { version = "1.8.2", features = ["zeroize_derive"] }
 
 [workspace.lints.rust]

@@ -1,10 +1,10 @@
 use ferristrace_application::repository;
 use ferristrace_domain::{
     AccountId, ClaimedNotice, Day, DeliveryStatus, Email, EventId, Handoff, IncidentId, Notice,
-    NoticeId, Origin, Override, OverrideId, Page, PageDispatch, PageId, PageScope, PageSource,
-    PageState, Pages, Rotation, RotationLength, RuleId, Schedule, ScheduleDraft, ScheduleId,
-    ScheduleName, Schedules, Settlement, StoreError, TeamId, TenantId, TimeOfDay, Timezone,
-    Weekday,
+    NoticeId, Origin, Override, OverrideId, Page, PageChannel, PageDispatch, PageId, PageScope,
+    PageSource, PageState, Pages, Rotation, RotationLength, RuleId, Schedule, ScheduleDraft,
+    ScheduleId, ScheduleName, Schedules, Settlement, StoreError, TeamId, TenantId, TimeOfDay,
+    Timezone, Weekday,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -547,6 +547,7 @@ impl Pages for PostgresPages {
                         page: page.id,
                         step,
                         to: AccountId::new(row.get("notice_to")),
+                        channel: PageChannel::Email,
                         attempt: u32::try_from(row.get::<i32, _>("attempt")).unwrap_or_default(),
                         next_at_ms: unsigned(row.get("next_at_ms")),
                         status: DeliveryStatus::Pending,

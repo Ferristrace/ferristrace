@@ -5,7 +5,8 @@ use super::escalation::{escalated, next};
 use super::ports::{Pages, Schedules};
 use super::rotation::on_call;
 use super::value_objects::{
-    ACK_LIFETIME_SECS, ESCALATE_AFTER_SECS, NoticeId, PAGE_TICK_SECS, PageId, PageState, ScheduleId,
+    ACK_LIFETIME_SECS, ESCALATE_AFTER_SECS, NoticeId, PAGE_TICK_SECS, PageChannel, PageId,
+    PageState, ScheduleId,
 };
 use crate::alerts::{
     AlertDuty, AlertMailer, DRAIN_BATCH, DeliveryStatus, Duty, Settlement, settlement_after,
@@ -114,6 +115,7 @@ where
                 page: page.id,
                 step: page.step,
                 to,
+                channel: PageChannel::Email,
                 attempt: 0,
                 next_at_ms: at_ms,
                 status: DeliveryStatus::Pending,

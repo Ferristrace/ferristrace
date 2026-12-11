@@ -842,6 +842,7 @@ impl Stack for Clustered {
     type Repos = Fakes;
     type Clock = FixedClock;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Inert;
     type IssueStore = Inert;
