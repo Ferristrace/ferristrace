@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { del, get, json, put } from '@/auth/client'
-import { isIos, keyBytes, pushState, type PushState } from '@/lib/push'
+import { isIos, keyBytes, pushState, sameKey, type PushState } from '@/lib/push'
 
 type PushKey = { public_key: string | null }
 
@@ -15,6 +15,23 @@ async function current(): Promise<PushSubscription | null> {
   if (!supported()) return null
   const registration = await navigator.serviceWorker.getRegistration()
   return (await registration?.pushManager.getSubscription()) ?? null
+}
+
+const registered = (subscription: PushSubscription) => {
+  const { endpoint, keys } = subscription.toJSON()
+  return put('/auth/me/push/devices', { endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth } })
+}
+
+export async function reconcileDevice(): Promise<boolean> {
+  const subscription = await current()
+  if (!subscription) return false
+  const { public_key } = await json<PushKey>(await get('/auth/me/push'))
+  if (Notification.permission === 'denied' || !sameKey(subscription.options.applicationServerKey, public_key)) {
+    await leaveDevice()
+    return false
+  }
+  await registered(subscription)
+  return true
 }
 
 export async function leaveDevice() {
@@ -36,7 +53,8 @@ export function usePushState(): { state: PushState | null; enable: () => Promise
   })
   const subscription = useQuery({
     queryKey: subscriptionKey,
-    queryFn: async () => (await current()) !== null,
+    staleTime: 60_000,
+    queryFn: reconcileDevice,
   })
 
   const refresh = () => client.invalidateQueries({ queryKey: subscriptionKey })
@@ -49,9 +67,8 @@ export function usePushState(): { state: PushState | null; enable: () => Promise
       const registration = await navigator.serviceWorker.getRegistration()
       if (!registration) throw new Error('The service worker is not active')
       const made = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) })
-      const { endpoint, keys } = made.toJSON()
       try {
-        await put('/auth/me/push/devices', { endpoint, keys: { p256dh: keys?.p256dh, auth: keys?.auth } })
+        await registered(made)
       } catch (error) {
         await made.unsubscribe()
         throw error

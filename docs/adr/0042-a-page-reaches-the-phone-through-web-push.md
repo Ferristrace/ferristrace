@@ -9,7 +9,9 @@ An on-call page left only as an email (`page_outbox`, mailed by the escalation t
 ## Decision
 A browser that turns pages on registers a device: its push endpoint and keys, owned by the signed-in account (`push_devices`, at most ten per account, the oldest goes first). Each page notice is enqueued twice, once per channel: `email` and `push`. The escalation tick sends a push notice to every device of the recipient, encrypted per RFC 8291 and signed with a VAPID key from the server config (`[push]`). A device the push service no longer knows (404, 410) is dropped. The notification opens the incident, or the alert rule for a page raised by an alert.
 
-The server only sends to the endpoints of known push services (Google, Mozilla, Microsoft, Apple). The endpoint comes from the browser, so a closed list keeps the server from calling an address a user chose.
+The server only sends to the endpoints of known push services (Google, Mozilla, Microsoft, Apple), on port 443, with the scheme and host stored in lowercase. The endpoint comes from the browser, so a closed list keeps the server from calling an address a user chose, and one endpoint has one spelling.
+
+When a session opens, the web app checks the browser's subscription: it registers it again for the account now signed in, or removes it when notifications are blocked or the server key changed. A browser left signed in to another account therefore stops showing that account's pages.
 
 ## Alternatives rejected
 - Pushing as a side effect of the email notice: a mail relay that is down retries the notice, and each retry would push again.

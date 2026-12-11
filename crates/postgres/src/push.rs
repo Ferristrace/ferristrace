@@ -70,10 +70,11 @@ impl Devices for PostgresDevices {
         sqlx::query(
             "DELETE FROM push_devices WHERE account_id = $1 AND endpoint NOT IN \
              (SELECT endpoint FROM push_devices WHERE account_id = $1 \
-              ORDER BY created_ms DESC, endpoint DESC LIMIT $2)",
+              ORDER BY endpoint = $3 DESC, created_ms DESC, endpoint DESC LIMIT $2)",
         )
         .bind(device.account.as_uuid())
         .bind(i64::try_from(MAX_DEVICES).unwrap_or(i64::MAX))
+        .bind(device.endpoint.as_str())
         .execute(&mut **tx)
         .await
         .map_err(unreachable("trim the devices of an account"))?;

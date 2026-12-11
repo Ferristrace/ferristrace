@@ -37,6 +37,9 @@ fn an_endpoint_outside_the_allowlist_is_refused() {
         "https://127.0.0.1/x",
         "https://fcm.googleapis.com:abc/x",
         "https://fcm.googleapis.com:/x",
+        "https://fcm.googleapis.com:81/x",
+        "https://fcm.googleapis.com:8443/x",
+        "https://fcm.googleapis.com:0443/x",
         "https://fcm.googleapis.com/a b",
         "https://fcm.googleapis.com/\nx",
         "https:///x",
@@ -52,15 +55,30 @@ fn an_endpoint_outside_the_allowlist_is_refused() {
 }
 
 #[test]
-fn the_origin_of_an_endpoint_is_its_scheme_host_and_port() {
+fn the_origin_of_an_endpoint_is_its_lowercase_scheme_and_host() {
     let plain = endpoint("https://fcm.googleapis.com/fcm/send/abc").expect("accepted");
     let ported = endpoint("https://fcm.googleapis.com:443/fcm/send/abc?x=1").expect("accepted");
     let bare = endpoint("https://web.push.apple.com").expect("accepted");
+    let shouted = endpoint("HTTPS://FCM.GoogleApis.COM/fcm/send/AbC").expect("accepted");
 
     assert_eq!(plain.origin(), "https://fcm.googleapis.com");
-    assert_eq!(ported.origin(), "https://fcm.googleapis.com:443");
+    assert_eq!(ported.origin(), "https://fcm.googleapis.com");
     assert_eq!(bare.origin(), "https://web.push.apple.com");
+    assert_eq!(shouted.origin(), "https://fcm.googleapis.com");
     assert_eq!(plain.as_str(), "https://fcm.googleapis.com/fcm/send/abc");
+    assert_eq!(
+        ported.as_str(),
+        "https://fcm.googleapis.com/fcm/send/abc?x=1"
+    );
+    assert_eq!(shouted.as_str(), "https://fcm.googleapis.com/fcm/send/AbC");
+}
+
+#[test]
+fn one_endpoint_spelled_two_ways_is_one_endpoint() {
+    assert_eq!(
+        endpoint("HTTPS://FCM.GOOGLEAPIS.COM:443/fcm/send/abc"),
+        endpoint("https://fcm.googleapis.com/fcm/send/abc"),
+    );
 }
 
 fn point(first: u8, len: usize) -> Vec<u8> {

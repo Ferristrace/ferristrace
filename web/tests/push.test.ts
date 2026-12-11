@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isIos, keyBytes, notificationPath, pushState, type PushInputs } from '../src/lib/push.ts'
+import { isIos, keyBytes, notificationPath, pushState, sameKey, type PushInputs } from '../src/lib/push.ts'
 
 const ready: PushInputs = { supported: true, ios: false, standalone: false, publicKey: 'key', permission: 'default', subscribed: false }
 
@@ -9,13 +9,21 @@ test('@spec-push-state a ready browser is off until it subscribes, then on', () 
   assert.equal(pushState({ ...ready, permission: 'granted', subscribed: true }), 'on')
 })
 
-test('@spec-push-state an unsupported browser beats every other state', () => {
-  assert.equal(pushState({ ...ready, supported: false, ios: true, publicKey: null, permission: 'denied', subscribed: true }), 'unsupported')
+test('@spec-push-state an unsupported browser beats every state but the iOS hint', () => {
+  assert.equal(pushState({ ...ready, supported: false, publicKey: null, permission: 'denied', subscribed: true }), 'unsupported')
+  assert.equal(pushState({ ...ready, supported: false, ios: true, standalone: true }), 'unsupported')
 })
 
-test('@spec-push-state an iOS browser outside the home screen app cannot subscribe', () => {
-  assert.equal(pushState({ ...ready, ios: true, publicKey: null, permission: 'denied' }), 'ios-not-installed')
+test('@spec-push-state an iOS browser outside the home screen app is told to install it', () => {
+  assert.equal(pushState({ ...ready, supported: false, ios: true, publicKey: null, permission: 'denied' }), 'ios-not-installed')
   assert.equal(pushState({ ...ready, ios: true, standalone: true }), 'off')
+})
+
+test('@spec-push-key a subscription matches only the key it was made with', () => {
+  assert.equal(sameKey(keyBytes('AQID').buffer, 'AQID'), true)
+  assert.equal(sameKey(keyBytes('AQIE').buffer, 'AQID'), false)
+  assert.equal(sameKey(null, 'AQID'), false)
+  assert.equal(sameKey(keyBytes('AQID').buffer, null), false)
 })
 
 test('@spec-push-state a server without push config comes before a blocked permission', () => {

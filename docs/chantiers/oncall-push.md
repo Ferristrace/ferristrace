@@ -154,7 +154,7 @@ WS0 is mine and runs first. WS1 to WS4 then run in parallel on Sonnet.
 | 2 | Postgres: `Devices` adapter, `page_outbox.channel` | Sonnet | 0 | integrated |
 | 3 | Infra: `WebPusher`, payload, `push-key` CLI | Sonnet | 0 | integrated |
 | 4 | API routes + web (sw.js, data hook, Preferences card, sign-out) | Sonnet | 0 | integrated |
-| 5 | Integration: server wiring, config, ADR, review per lens, PR | orchestrator | 1-4 | in flight |
+| 5 | Integration: server wiring, config, ADR, review per lens, PR | orchestrator | 1-4 | done |
 
 Owned files:
 - WS1: `crates/domain/src/oncall/{paging,paging_tests,entities,desk}.rs`, `crates/domain/src/push/*_tests.rs`,

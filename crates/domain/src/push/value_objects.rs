@@ -11,6 +11,7 @@ pub const PUSH_SERVICES: [&str; 4] = [
     "push.apple.com",
 ];
 const SCHEME: &str = "https://";
+const HTTPS_PORT: &str = "443";
 const P256_POINT_BYTES: usize = 65;
 const UNCOMPRESSED_POINT: u8 = 0x04;
 const AUTH_SECRET_BYTES: usize = 16;
@@ -49,18 +50,18 @@ impl TryFrom<&str> for PushEndpoint {
             return Err(BadDevice::Endpoint);
         }
         let host = match authority.split_once(':') {
-            Some((host, port)) if !port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()) => {
-                host
-            }
+            Some((host, HTTPS_PORT)) => host,
             Some(_) => return Err(BadDevice::Endpoint),
             None => authority,
         };
-        if !served(&host.to_ascii_lowercase()) {
+        let host = host.to_ascii_lowercase();
+        if !served(&host) {
             return Err(BadDevice::Endpoint);
         }
+        let origin_end = SCHEME.len() + host.len();
         Ok(Self {
-            url: url.into(),
-            origin_end: SCHEME.len() + authority.len(),
+            url: [SCHEME, &host, &rest[authority.len()..]].concat().into(),
+            origin_end,
         })
     }
 }

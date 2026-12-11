@@ -154,6 +154,39 @@ async fn the_eleventh_device_removes_the_oldest_of_its_account_only() {
 }
 
 #[tokio::test]
+async fn a_device_kept_in_the_same_millisecond_as_ten_others_is_not_the_one_trimmed() {
+    let Some(pool) = control_plane("push_tied").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let ada = an_account(&pool, "ada@acme.example.com").await;
+
+    committed!(pg, |devices: Devices| {
+        for index in 0..MAX_DEVICES {
+            devices
+                .keep(&device(ada, &format!("zz-{index:02}"), 3, 1_000))
+                .await
+                .expect("kept");
+        }
+        devices
+            .keep(&device(ada, "aa-newest", 3, 1_000))
+            .await
+            .expect("kept");
+    });
+    let of_ada = committed!(pg, |devices: Devices| devices
+        .of(ada)
+        .await
+        .expect("listed"));
+
+    assert_eq!(of_ada.len(), MAX_DEVICES);
+    assert!(
+        of_ada
+            .iter()
+            .any(|kept| kept.endpoint == endpoint("aa-newest"))
+    );
+}
+
+#[tokio::test]
 async fn only_the_owner_forgets_a_device() {
     let Some(pool) = control_plane("push_forgotten").await else {
         return;

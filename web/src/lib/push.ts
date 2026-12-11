@@ -10,8 +10,8 @@ export type PushInputs = {
 }
 
 export function pushState(inputs: PushInputs): PushState {
-  if (!inputs.supported) return 'unsupported'
   if (inputs.ios && !inputs.standalone) return 'ios-not-installed'
+  if (!inputs.supported) return 'unsupported'
   if (!inputs.publicKey) return 'not-configured'
   if (inputs.permission === 'denied') return 'blocked'
   return inputs.subscribed ? 'on' : 'off'
@@ -23,6 +23,13 @@ export function keyBytes(encoded: string): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(raw.length)
   for (let at = 0; at < raw.length; at += 1) bytes[at] = raw.charCodeAt(at)
   return bytes
+}
+
+export function sameKey(held: ArrayBuffer | null, publicKey: string | null): boolean {
+  if (!held || !publicKey) return false
+  const expected = keyBytes(publicKey)
+  const actual = new Uint8Array(held)
+  return actual.length === expected.length && actual.every((byte, at) => byte === expected[at])
 }
 
 export function isIos(platform: string, touchPoints: number, agent: string): boolean {
