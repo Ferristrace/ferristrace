@@ -730,7 +730,7 @@ fn watch_alerts(
 
 fn watch_pages(state: Option<&State>, stopped: &watch::Receiver<bool>) -> Option<JoinHandle<()>> {
     let state = state?;
-    tracing::info!("pages are escalated and mailed every thirty seconds");
+    tracing::info!("pages are escalated, mailed and pushed every thirty seconds");
     Some(tokio::spawn(escalate_pages(
         Arc::clone(&state.app),
         stopped.clone(),
@@ -839,7 +839,7 @@ async fn escalate_pages(app: Arc<Ferristrace<Production>>, mut stopped: watch::R
                 sent,
                 retried,
                 abandoned,
-                "pages were escalated and mailed"
+                "pages were escalated, mailed and pushed"
             ),
             Err(error) => tracing::error!(%error, "the pages could not be escalated"),
         }
