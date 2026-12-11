@@ -149,12 +149,12 @@ WS0 is mine and runs first. WS1 to WS4 then run in parallel on Sonnet.
 
 | # | Mission | Owner | Depends on | Status |
 |---|---------|-------|------------|--------|
-| 0 | Frozen contracts: `push` module types and ports, `Channel`, migration, deps | orchestrator | none | pending |
-| 1 | Domain: push channel in `Paging`/`Pager` + application wiring of device use cases | Sonnet | 0 | pending |
-| 2 | Postgres: `Devices` adapter, `page_outbox.channel` | Sonnet | 0 | pending |
-| 3 | Infra: `WebPusher`, payload, `push-key` CLI | Sonnet | 0 | pending |
-| 4 | API routes + web (sw.js, data hook, Preferences card, sign-out) | Sonnet | 0 | pending |
-| 5 | Integration: server wiring, config, ADR, review per lens, PR | orchestrator | 1-4 | pending |
+| 0 | Frozen contracts: `push` module types and ports, `PageChannel`, migration, deps, application use cases | orchestrator | none | done (`1aa153e`) |
+| 1 | Domain: push channel in `Paging`/`Pager` + application wiring of device use cases | Sonnet | 0 | integrated |
+| 2 | Postgres: `Devices` adapter, `page_outbox.channel` | Sonnet | 0 | integrated |
+| 3 | Infra: `WebPusher`, payload, `push-key` CLI | Sonnet | 0 | integrated |
+| 4 | API routes + web (sw.js, data hook, Preferences card, sign-out) | Sonnet | 0 | integrated |
+| 5 | Integration: server wiring, config, ADR, review per lens, PR | orchestrator | 1-4 | in flight |
 
 Owned files:
 - WS1: `crates/domain/src/oncall/{paging,paging_tests,entities,desk}.rs`, `crates/domain/src/push/*_tests.rs`,
@@ -175,7 +175,7 @@ Each sub-agent builds with its own `CARGO_TARGET_DIR` (`target/ws<N>`).
 
 - Network sends happen inside the tick transaction, as mail already does. With 10 devices and a 5 s
   timeout, a tick can hold the transaction ~50 s in the worst case. Accepted for now, same debt as mail
-  (audit 2026-11-27); sends to one account run concurrently to cap it at ~5 s.
+  (audit 2026-11-27). Sends to one account run one after the other: the domain has no futures crate.
 - iOS only delivers Web Push to a PWA installed on the home screen (iOS 16.4+).
 
 ## Verify (exit)
@@ -196,3 +196,5 @@ pnpm -C web lint && pnpm -C web test && pnpm -C web build
   Its `vapid` feature pulls `jwt-simple`; we sign with `jsonwebtoken` instead.
 - Allowlist of push services over the webhook private-address guard: the endpoint comes from the
   browser, so a closed list removes the SSRF surface.
+- `sw.js` is copied as is by Vite, so a syntax error there passes the build: `web/tests/push.test.ts`
+  compiles it.

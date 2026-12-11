@@ -82,3 +82,39 @@ self.addEventListener('fetch', (event) => {
   else if (url.pathname.startsWith('/assets/')) event.respondWith(asset(request))
   else if (KEPT_DATA.test(url.pathname)) event.respondWith(data(request))
 })
+
+function safePath(path) {
+  if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return '/'
+  return path
+}
+
+self.addEventListener('push', (event) => {
+  if (!event.data) return
+  const { title, body, path, tag } = event.data.json()
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      tag,
+      renotify: true,
+      requireInteraction: true,
+      icon: '/icon-192.png',
+      badge: '/icon-192.png',
+      data: { path: safePath(path) },
+    }),
+  )
+})
+
+async function show(path) {
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+  const same = windows.find((client) => new URL(client.url).origin === self.location.origin)
+  if (same) {
+    const focused = await same.focus()
+    return (focused ?? same).navigate(path)
+  }
+  return self.clients.openWindow(path)
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close()
+  event.waitUntil(show(safePath(event.notification.data?.path)))
+})

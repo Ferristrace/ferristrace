@@ -2,6 +2,7 @@ import { queryOptions } from '@tanstack/react-query'
 import { get, json, patch } from './client'
 import { leave } from './oidc'
 import { forgetStoredData } from '@/lib/offline'
+import { leaveDevice } from '@/data/push'
 
 export type Role = 'owner' | 'admin' | 'member'
 export type Membership = { org: string; name: string; role: Role }
@@ -36,6 +37,7 @@ export const healthQuery = queryOptions({
 })
 
 export const signOut = async () => {
+  await leaveDevice().catch(() => undefined)
   forgetStoredData()
   await leave()
 }

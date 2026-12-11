@@ -30,7 +30,7 @@ use ferristrace_domain::{
 };
 use ferristrace_infra::{
     HttpWebhooks, JwksSettings, JwksVerifier, MailSettings, MemoryMeter, MemorySink,
-    PhotoStoreSettings, S3Photos, SecretSeal, SmtpMailer, StaticDirectory, SystemClock,
+    PhotoStoreSettings, S3Photos, SecretSeal, SmtpMailer, StaticDirectory, SystemClock, WebPusher,
     WebhookSettings, ack_key_from_hex, status_key_from_hex,
 };
 use ferristrace_postgres::{
@@ -85,6 +85,10 @@ async fn main() -> anyhow::Result<()> {
     let config = config::load().context("reading the configuration")?;
     match Cli::parse().command {
         Some(Command::Health) => return health(&config).await,
+        Some(Command::PushKey) => {
+            cli::push_key();
+            return Ok(());
+        }
         Some(command) => return provision(command, &config).await,
         None => {}
     }
@@ -201,6 +205,7 @@ fn control_plane(
     let ack = ack_key_of(config)?;
     let links = status_key_of(config)?;
     let mailer = relay_of(config)?;
+    let pusher = pusher_of(config)?;
     let repos = Postgres::new(pool.clone(), SystemClock)
         .with_seal(seal)
         .with_provision_policy(PROVISIONING)
@@ -217,6 +222,7 @@ fn control_plane(
     let app = Arc::new(
         Ferristrace::<Production>::new(repos, adapters)
             .with_ack_key(ack)
+            .with_pusher(pusher)
             .with_status_key(links)
             .with_agent_tokens(agents)
             .with_prices(config.billing.map(PriceList::from)),
@@ -665,6 +671,17 @@ fn relay_of(config: &Config) -> anyhow::Result<Relay> {
     .context("preparing the mail relay")?;
     tracing::info!(relay = %mail.relay, "alerts, pages and status page updates can be mailed");
     Ok(Relay::Smtp(Box::new(mailer)))
+}
+
+fn pusher_of(config: &Config) -> anyhow::Result<Option<WebPusher>> {
+    let Some(push) = &config.push else {
+        tracing::warn!("no VAPID key is configured, so pages reach no phone");
+        return Ok(None);
+    };
+    let pusher = WebPusher::new(&push.vapid_private_key, &push.subject)
+        .context("reading push.vapid_private_key and push.subject")?;
+    tracing::info!("pages are pushed to the devices of the person on call");
+    Ok(Some(pusher))
 }
 
 fn guarded_webhooks() -> HttpWebhooks {

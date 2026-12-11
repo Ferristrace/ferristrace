@@ -1,5 +1,5 @@
 use super::ack::{AckClaim, AckKey};
-use super::entities::{Escalation, Notice, Origin, Page, PageSource, Paged};
+use super::entities::{Escalation, Notice, Origin, Page, PageDispatch, PageSource, Paged};
 use super::errors::OncallError;
 use super::escalation::{escalated, next};
 use super::ports::{Pages, Schedules};
@@ -9,13 +9,15 @@ use super::value_objects::{
     PageState, ScheduleId,
 };
 use crate::alerts::{
-    AlertDuty, AlertMailer, DRAIN_BATCH, DeliveryStatus, Duty, Settlement, settlement_after,
+    AlertDuty, AlertMailer, DRAIN_BATCH, DeliveryError, DeliveryStatus, Duty, Settlement,
+    settlement_after,
 };
 use crate::audit::{Action, Actor, AuditEntry, AuditTrail, Detail, Target, TargetKind};
 use crate::clock::UnixSeconds;
 use crate::identity::AccountId;
 use crate::incidents::{Author, Change, IncidentTimeline, TimelineEntry, TimelineId};
 use crate::organisation::{OrgRole, Roll};
+use crate::push::{Devices, PushRefused, Pusher};
 use crate::store::StoreError;
 use crate::telemetry::TenantId;
 
@@ -108,25 +110,28 @@ where
     }
 
     async fn notify(&self, page: &Page, to: AccountId, at_ms: u64) -> Result<(), StoreError> {
-        self.pages
-            .enqueue(&Notice {
-                id: NoticeId::fresh(),
-                org: page.org,
-                page: page.id,
-                step: page.step,
-                to,
-                channel: PageChannel::Email,
-                attempt: 0,
-                next_at_ms: at_ms,
-                status: DeliveryStatus::Pending,
-                last_error: None,
-            })
-            .await
+        for channel in [PageChannel::Email, PageChannel::Push] {
+            self.pages
+                .enqueue(&Notice {
+                    id: NoticeId::fresh(),
+                    org: page.org,
+                    page: page.id,
+                    step: page.step,
+                    to,
+                    channel,
+                    attempt: 0,
+                    next_at_ms: at_ms,
+                    status: DeliveryStatus::Pending,
+                    last_error: None,
+                })
+                .await?;
+        }
+        Ok(())
     }
 }
 
 #[derive(Debug)]
-pub struct Pager<'a, Sc, Pg, D, R, L, A, M> {
+pub struct Pager<'a, Sc, Pg, D, R, L, A, M, V, P> {
     paging: Paging<Sc, Pg>,
     duty: D,
     roster: R,
@@ -134,9 +139,11 @@ pub struct Pager<'a, Sc, Pg, D, R, L, A, M> {
     trail: A,
     mailer: &'a M,
     key: Option<&'a AckKey>,
+    devices: V,
+    pusher: Option<&'a P>,
 }
 
-impl<'a, Sc, Pg, D, R, L, A, M> Pager<'a, Sc, Pg, D, R, L, A, M>
+impl<'a, Sc, Pg, D, R, L, A, M, V, P> Pager<'a, Sc, Pg, D, R, L, A, M, V, P>
 where
     Sc: Schedules,
     Pg: Pages,
@@ -145,7 +152,10 @@ where
     L: IncidentTimeline,
     A: AuditTrail,
     M: AlertMailer + Sync,
+    V: Devices,
+    P: Pusher + Sync,
 {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         paging: Paging<Sc, Pg>,
         duty: D,
@@ -154,6 +164,8 @@ where
         trail: A,
         mailer: &'a M,
         key: Option<&'a AckKey>,
+        devices: V,
+        pusher: Option<&'a P>,
     ) -> Self {
         Self {
             paging,
@@ -163,6 +175,8 @@ where
             trail,
             mailer,
             key,
+            devices,
+            pusher,
         }
     }
 
@@ -185,19 +199,27 @@ where
         for claimed in self.paging.pages.claim(now_ms, DRAIN_BATCH).await? {
             let attempts = claimed.notice.attempt + 1;
             let mut dispatch = claimed.dispatch;
-            dispatch.ack = self.key.map(|key| {
-                key.sign(
-                    &AckClaim {
-                        org: claimed.notice.org,
-                        page: claimed.notice.page,
-                        account: claimed.notice.to,
-                    },
-                    now.saturating_add_secs(ACK_LIFETIME_SECS),
-                )
-            });
-            let settlement = match self.mailer.send_page(&claimed.email, &dispatch).await {
-                Ok(()) => Settlement::Sent,
-                Err(error) => settlement_after(attempts, now_ms, &error),
+            let settlement = match claimed.notice.channel {
+                PageChannel::Email => {
+                    dispatch.ack = self.key.map(|key| {
+                        key.sign(
+                            &AckClaim {
+                                org: claimed.notice.org,
+                                page: claimed.notice.page,
+                                account: claimed.notice.to,
+                            },
+                            now.saturating_add_secs(ACK_LIFETIME_SECS),
+                        )
+                    });
+                    match self.mailer.send_page(&claimed.email, &dispatch).await {
+                        Ok(()) => Settlement::Sent,
+                        Err(error) => settlement_after(attempts, now_ms, &error),
+                    }
+                }
+                PageChannel::Push => {
+                    self.push(claimed.notice.to, &dispatch, attempts, now_ms)
+                        .await?
+                }
             };
             match settlement {
                 Settlement::Sent => sent += 1,
@@ -214,6 +236,34 @@ where
             sent,
             retried,
             abandoned,
+        })
+    }
+
+    async fn push(
+        &self,
+        to: AccountId,
+        dispatch: &PageDispatch,
+        attempts: u32,
+        now_ms: u64,
+    ) -> Result<Settlement, StoreError> {
+        let mut failed = None;
+        let mut delivered = false;
+        for device in self.devices.of(to).await? {
+            let outcome = match self.pusher {
+                Some(pusher) => pusher.send_page(&device, dispatch).await,
+                None => Err(PushRefused::Failed(DeliveryError::new(
+                    "push is not configured",
+                ))),
+            };
+            match outcome {
+                Ok(()) => delivered = true,
+                Err(PushRefused::Gone) => self.devices.drop_gone(&device.endpoint).await?,
+                Err(PushRefused::Failed(error)) => failed = Some(error),
+            }
+        }
+        Ok(match failed {
+            Some(error) if !delivered => settlement_after(attempts, now_ms, &error),
+            _ => Settlement::Sent,
         })
     }
 

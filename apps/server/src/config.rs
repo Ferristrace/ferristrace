@@ -1,3 +1,4 @@
+use core::fmt;
 use std::net::SocketAddr;
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -46,6 +47,8 @@ pub struct Config {
     pub mcp: McpConfig,
     #[serde(default)]
     pub mail: Option<MailConfig>,
+    #[serde(default)]
+    pub push: Option<PushConfig>,
     #[serde(default)]
     pub objects: Option<ObjectsConfig>,
     #[serde(default)]
@@ -138,6 +141,21 @@ pub struct MailConfig {
     pub password: String,
     pub from: String,
     pub base_url: String,
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PushConfig {
+    pub vapid_private_key: String,
+    pub subject: String,
+}
+
+impl fmt::Debug for PushConfig {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("PushConfig")
+            .field("subject", &self.subject)
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -360,6 +378,7 @@ impl Default for Config {
             agents: AgentsConfig::default(),
             mcp: McpConfig::default(),
             mail: None,
+            push: None,
             objects: None,
             secrets: None,
             alerts: AlertsConfig::default(),
@@ -695,6 +714,27 @@ mod tests {
 
             assert_eq!(mail.relay, "mail.example.com");
             assert_eq!(mail.base_url, "https://app.example.com");
+            Ok(())
+        });
+    }
+
+    #[test]
+    fn push_is_off_until_a_vapid_key_and_subject_are_declared() {
+        figment::Jail::expect_with(|jail| {
+            assert_eq!(figment().extract::<Config>()?.push, None);
+            jail.create_file(
+                FILE,
+                r#"
+                [push]
+                vapid_private_key = "never-printed"
+                subject = "mailto:oncall@example.com"
+                "#,
+            )?;
+
+            let push = figment().extract::<Config>()?.push.expect("push");
+
+            assert_eq!(push.subject, "mailto:oncall@example.com");
+            assert!(!format!("{push:?}").contains("never-printed"));
             Ok(())
         });
     }

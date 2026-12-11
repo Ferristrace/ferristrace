@@ -24,6 +24,7 @@ mod postgres;
 mod postmortems;
 mod projects;
 mod provisioning;
+mod push;
 mod roster;
 mod sessions;
 mod status;
@@ -60,6 +61,7 @@ pub use postgres::{
 pub use postmortems::PostgresPostmortems;
 pub use projects::{PostgresProjects, ProjectError};
 pub use provisioning::PostgresControlPlane;
+pub use push::PostgresDevices;
 pub use roster::PostgresRoster;
 pub use sessions::PostgresSessions;
 pub use status::{PostgresStatusOutbox, PostgresStatusPages, PostgresStatusSubscribers};

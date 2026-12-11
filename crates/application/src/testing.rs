@@ -1,8 +1,8 @@
 use core::future::Future;
 
 pub use ferristrace_domain::testing::{
-    AlertLedger, Bench, Couriered, Crew, IncidentLedger, Notebook, OncallLedger, PostmortemLedger,
-    PriceLedger, QueuedLetter, StatusLedger,
+    AlertLedger, Beeper, Bench, Couriered, Crew, IncidentLedger, Notebook, OncallLedger,
+    PostmortemLedger, PriceLedger, QueuedLetter, StatusLedger,
 };
 use ferristrace_domain::{
     AccountId, Admission, AgentToken, AgentTokens, Aggregation, AlertMailer, ApiKey, ApiKeys,

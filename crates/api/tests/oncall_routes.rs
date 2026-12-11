@@ -298,6 +298,7 @@ repo!(Schedules, OncallLedger, |fakes| fakes
     .oncall
     .clone());
 repo!(Pages, OncallLedger, |fakes| fakes.harness.oncall.clone());
+repo!(Devices, OncallLedger, |fakes| fakes.harness.oncall.clone());
 repo!(StatusOutbox, StatusLedger, |fakes| {
     let _ = fakes;
     StatusLedger::default()
