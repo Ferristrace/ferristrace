@@ -7,9 +7,9 @@ use ferristrace_domain::{
     Culprits, Definition, Delivery, Design, Destination, Drained, Evaluator, Followers,
     IssuedChannel, Labels, LlmReader, LlmSignal, LogQuery, LogReader, LogSignal, MetricQuery,
     MetricReader, MetricSignal, ModelPrices, Observation, Paging, Preview, PriceBook, ProbeError,
-    ProjectId, Reader, Readers, RuleDraft, RuleId, RulePatch, ServiceFilter, SessionToken, Signal,
-    SignalProbe, SpanReader, Spend, TenantId, Tick, TraceMeasure, TraceSignal, Watched, Whoami,
-    Window,
+    ProjectId, Reader, Readers, RuleDraft, RuleId, RulePatch, ServiceFilter, ServicePulse,
+    SessionToken, Signal, SignalProbe, SpanReader, Spend, TenantId, Tick, TraceMeasure,
+    TraceSignal, Watched, Whoami, Window,
 };
 
 use crate::registry::AlertRepos;
@@ -47,7 +47,7 @@ impl<'a, R, L, M, I, P> SignalReaders<'a, R, L, M, I, P> {
 
 impl<R, L, M, I, P> SignalProbe for SignalReaders<'_, R, L, M, I, P>
 where
-    R: SpanReader + CulpritReader + Sync,
+    R: SpanReader + CulpritReader + ServicePulse + Sync,
     L: LogReader + CulpritReader + Sync,
     M: MetricReader + Sync,
     I: LlmReader + Sync,
@@ -79,6 +79,11 @@ where
                 let reader = self.llm.ok_or(ProbeError::Unavailable)?;
                 spent(reader, self.prices, org, project, llm, window).await
             }
+            Signal::Silence(silence) => {
+                let reader = self.spans.ok_or(ProbeError::Unavailable)?;
+                let heard = reader.heard(org, project, &silence.service, window).await?;
+                Ok(vec![unlabelled(Some(heard as f64))])
+            }
         }
     }
 
@@ -99,7 +104,7 @@ where
                 let reader = self.logs.ok_or(ProbeError::Unavailable)?;
                 reader.culprits(org, project, signal, window).await?
             }
-            Signal::Metrics(_) | Signal::Llm(_) => Culprits::of_labels(labels),
+            Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) => Culprits::of_labels(labels),
         })
     }
 }

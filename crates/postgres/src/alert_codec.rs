@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use ferristrace_domain::{
     Aggregation, AlertSeverity, ChannelId, Comparison, Condition, CulpritPod, Culprits, Definition,
     DefinitionParts, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal,
-    NoDataPolicy, Placement, PlacementName, ProjectId, ScheduleId, Severity, Signal, TraceMeasure,
-    TraceSignal, Workload,
+    NoDataPolicy, Placement, PlacementName, ProjectId, ScheduleId, Severity, Signal, SilenceSignal,
+    TraceMeasure, TraceSignal, Workload,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -116,6 +116,10 @@ fn signal_of(signal: &Signal) -> Value {
                 "project": llm.project.map_or(Value::Null, |project| Value::String(project.to_string())),
             },
         }),
+        Signal::Silence(silence) => json!({
+            "kind": "silence",
+            "service": &*silence.service,
+        }),
     }
 }
 
@@ -224,6 +228,9 @@ fn decode_signal(value: &Value) -> Option<Signal> {
             filter: decode_labels(value.get("filter")?)?.pairs().clone(),
         })),
         "llm" => decode_llm(value),
+        "silence" => Some(Signal::Silence(SilenceSignal {
+            service: string(value, "service")?,
+        })),
         _ => None,
     }
 }
@@ -384,8 +391,8 @@ mod tests {
             match read.signal() {
                 Signal::Traces(traces) => assert!(traces.placement.is_empty()),
                 Signal::Logs(logs) => assert!(logs.placement.is_empty()),
-                Signal::Metrics(_) | Signal::Llm(_) => {
-                    panic!("a metric or llm signal from a trace or log one")
+                Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) => {
+                    panic!("another kind of signal from a trace or log one")
                 }
             }
         }
