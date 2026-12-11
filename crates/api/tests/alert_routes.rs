@@ -158,6 +158,18 @@ impl ferristrace_domain::PlacementReader for Steady {
     }
 }
 
+impl ferristrace_domain::ServicePulse for Steady {
+    async fn heard(
+        &self,
+        _org: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: &str,
+        _window: ferristrace_domain::Window,
+    ) -> Result<u64, ferristrace_domain::StoreError> {
+        Ok(3)
+    }
+}
+
 impl ferristrace_domain::CulpritReader for Steady {
     async fn culprits(
         &self,
@@ -1325,4 +1337,74 @@ async fn spec_l13_12_a_rule_keeps_the_roles_and_users_it_pings_and_refuses_a_bad
     assert_eq!(untouched_status, StatusCode::OK);
     assert_eq!(untouched["mentions"], moved["mentions"]);
     assert_eq!(bad, StatusCode::UNPROCESSABLE_ENTITY);
+}
+
+fn quiet_checkout(service: &str) -> Value {
+    json!({
+        "name": "Checkout went quiet",
+        "project": null,
+        "enabled": true,
+        "signal": {"kind": "silence", "service": service},
+        "condition": {"op": "<", "threshold": 5},
+        "window_s": 600,
+        "pending_s": 0,
+        "severity": "critical",
+        "no_data": "ok",
+        "channels": [],
+    })
+}
+
+#[tokio::test]
+async fn a_silence_rule_is_created_and_read_back_with_its_service() {
+    let harness = Harness::new();
+
+    let made = created(&harness, quiet_checkout("checkout")).await;
+
+    assert_eq!(
+        made["signal"],
+        json!({"kind": "silence", "service": "checkout"})
+    );
+    let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (status, one) = harness.admin(Method::GET, &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["signal"], made["signal"]);
+}
+
+#[tokio::test]
+async fn a_silence_rule_without_a_named_service_is_refused() {
+    let harness = Harness::new();
+    let mut missing = quiet_checkout("checkout");
+    missing["signal"] = json!({"kind": "silence"});
+
+    for body in [quiet_checkout(""), quiet_checkout("   "), missing] {
+        let (status, refused) = harness.admin(Method::POST, &alerts(MINE), Some(body)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{refused}");
+    }
+    assert!(harness.ledger.rules().is_empty());
+}
+
+#[tokio::test]
+async fn a_preview_charts_what_a_silence_rule_hears_without_saving_it() {
+    let harness = Harness::new();
+    let mut body = quiet_checkout("checkout");
+    body.as_object_mut().expect("an object").remove("name");
+
+    let (status, preview) = harness
+        .served(
+            OrgRole::Member,
+            as_session(
+                Method::POST,
+                &format!("{}/preview", alerts(MINE)),
+                Some(body),
+            ),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{preview}");
+    let points = preview["points"].as_array().expect("points");
+    assert_eq!(points.len(), 30);
+    assert_eq!(points[29][1], 3.0);
+    assert_eq!(preview["threshold"], 5.0);
+    assert_eq!(preview["would_fire"], true);
+    assert!(harness.ledger.rules().is_empty());
 }

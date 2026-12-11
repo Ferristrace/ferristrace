@@ -13,6 +13,7 @@ mod metric_sink;
 mod migrate;
 mod panel;
 mod placement;
+mod pulse;
 mod query;
 mod read;
 mod release_read;

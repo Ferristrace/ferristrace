@@ -358,7 +358,7 @@ mod tests {
     use ferristrace_domain::{
         Aggregation, AlertSeverity, ChannelId, Comparison, Condition, Definition, DefinitionParts,
         Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy,
-        ProjectId, ScheduleId, Severity, Signal, TraceMeasure, TraceSignal,
+        ProjectId, ScheduleId, Severity, Signal, SilenceSignal, TraceMeasure, TraceSignal,
     };
     use uuid::Uuid;
 
@@ -499,6 +499,36 @@ mod tests {
             r#"{"kind":"llm","measure":"cost","group_by":"user","filter":{}}"#,
             r#"{"kind":"llm","measure":"cost","group_by":"none","filter":{"project":"nope"}}"#,
             r#"{"kind":"llm","measure":"cost","group_by":"none","filter":{"feature":3}}"#,
+        ] {
+            let stored = format!(
+                r#"{{"signal":{signal},"condition":{{"op":">","threshold":1.0}},"window_s":300,"pending_s":0,"severity":"warning","no_data":"ok","channels":[]}}"#
+            );
+
+            assert_eq!(decode(&stored), None, "{signal}");
+        }
+    }
+
+    #[test]
+    fn a_silence_signal_is_stored_as_its_kind_and_service_and_reads_back() {
+        let definition = kept(Signal::Silence(SilenceSignal {
+            service: "checkout".into(),
+        }));
+
+        let stored: serde_json::Value = serde_json::from_str(&encode(&definition)).expect("json");
+
+        assert_eq!(
+            stored["signal"],
+            serde_json::json!({"kind": "silence", "service": "checkout"})
+        );
+        assert_eq!(decode(&encode(&definition)), Some(definition));
+    }
+
+    #[test]
+    fn a_silence_signal_without_a_service_leaves_the_definition_unreadable() {
+        for signal in [
+            r#"{"kind":"silence"}"#,
+            r#"{"kind":"silence","service":null}"#,
+            r#"{"kind":"silence","service":4}"#,
         ] {
             let stored = format!(
                 r#"{{"signal":{signal},"condition":{{"op":">","threshold":1.0}},"window_s":300,"pending_s":0,"severity":"warning","no_data":"ok","channels":[]}}"#

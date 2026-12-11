@@ -6,7 +6,7 @@ use super::errors::{BadChannel, BadRule};
 use super::value_objects::{
     AlertSeverity, AlertStatus, ChannelId, ChannelKind, Comparison, Condition, Definition,
     DefinitionParts, Destination, EmailList, Labels, MetricSignal, NoDataPolicy, RuleName, Signal,
-    TraceMeasure, TraceSignal, WebhookSecret, WebhookUrl,
+    SilenceSignal, TraceMeasure, TraceSignal, WebhookSecret, WebhookUrl,
 };
 use crate::metrics::Aggregation;
 
@@ -100,6 +100,36 @@ fn a_metric_rule_names_its_metric_and_at_most_eight_keys() {
         Definition::new(parts(metric("cpu", 9), 300, 0)).err(),
         Some(BadRule::GroupBy { max: 8 })
     );
+}
+
+#[test]
+fn a_silence_rule_names_the_service_it_watches() {
+    let silence = |service: &str| {
+        Signal::Silence(SilenceSignal {
+            service: service.into(),
+        })
+    };
+
+    assert_eq!(
+        Definition::new(parts(silence(""), 600, 0)).err(),
+        Some(BadRule::SilentService)
+    );
+    assert_eq!(
+        Definition::new(parts(silence("  \t"), 600, 0)).err(),
+        Some(BadRule::SilentService)
+    );
+    assert!(Definition::new(parts(silence("checkout"), 600, 0)).is_ok());
+}
+
+#[test]
+fn a_silence_signal_is_told_by_its_kind_and_its_one_service_and_never_groups() {
+    let signal = Signal::Silence(SilenceSignal {
+        service: "checkout".into(),
+    });
+
+    assert_eq!(signal.kind(), "silence");
+    assert_eq!(signal.services(), vec![Box::<str>::from("checkout")]);
+    assert!(!signal.groups());
 }
 
 #[test]

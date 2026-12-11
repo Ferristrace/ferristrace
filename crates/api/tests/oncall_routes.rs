@@ -989,6 +989,18 @@ impl ferristrace_domain::PlacementReader for Failing {
     }
 }
 
+impl ferristrace_domain::ServicePulse for Failing {
+    async fn heard(
+        &self,
+        _org: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: &str,
+        _window: ferristrace_domain::Window,
+    ) -> Result<u64, ferristrace_domain::StoreError> {
+        Ok(0)
+    }
+}
+
 impl ferristrace_domain::CulpritReader for Failing {
     async fn culprits(
         &self,

@@ -26,7 +26,7 @@ Web: a fifth signal, "Silence", with a required service picked from the known se
 Acceptance:
 1. A rule on a service that sent nothing over the window fires; one that sent a span, a log or a metric point does not.
 2. Another tenant's or another project's items do not count.
-3. A silence rule without a service is refused with 400.
+3. A silence rule without a service is refused with 422, like any other malformed rule.
 4. A stored silence rule reads back unchanged.
 5. The editor creates and edits a silence rule; the detail shows its summary.
 
@@ -35,9 +35,9 @@ Acceptance:
 | WS | Owner | Files | State |
 |---|---|---|---|
 | WS0 contracts | Opus | domain alerts, application stack and probe arm, postgres codec arm, api body arm, `Inert` | done |
-| WS1 ClickHouse `heard` | Sonnet | `crates/clickhouse/src/clickhouse/` (new `pulse.rs`), `crates/clickhouse/tests/alert_probe.rs` | |
-| WS2 tests and fakes | Sonnet | domain `value_objects_tests.rs`, postgres codec tests, `crates/api/tests/*.rs` fakes, `crates/api/tests/alert_routes.rs` | |
-| WS3 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | |
+| WS1 ClickHouse `heard` | Sonnet | `crates/clickhouse/src/clickhouse/` (new `pulse.rs`), `crates/clickhouse/tests/alert_probe.rs` | done |
+| WS2 tests and fakes | Sonnet | domain `value_objects_tests.rs`, postgres codec tests, `crates/api/tests/*.rs` fakes, `crates/api/tests/alert_routes.rs` | done |
+| WS3 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | done |
 
 ## Decisions
 

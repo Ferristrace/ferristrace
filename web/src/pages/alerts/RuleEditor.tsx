@@ -33,13 +33,14 @@ import { useSchedules } from '@/data/oncall'
 import { useProjects } from '@/data/projects'
 import { useServiceNames } from '@/data/services'
 import { useSettled } from '@/lib/settle'
-import { BLANK, aggregationsFor, definitionFrom, formOf, type Form } from './form'
+import { BLANK, aggregationsFor, definitionFrom, formOf, kindChange, type Form } from './form'
 
 const KINDS: { value: SignalKind; label: string }[] = [
   { value: 'traces', label: 'Traces' },
   { value: 'logs', label: 'Logs' },
   { value: 'metrics', label: 'Metrics' },
   { value: 'llm', label: 'LLM spend' },
+  { value: 'silence', label: 'Silence' },
 ]
 
 const HOUR_MS = 3_600_000
@@ -77,7 +78,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
     if (form.kind === 'metrics' && !allowed.includes(form.aggregation)) setForm((was) => ({ ...was, aggregation: allowed[0] }))
   }, [allowed, form.kind, form.aggregation])
   const built = definitionFrom(form)
-  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
+  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
   const saving = create.isPending || update.isPending
 
   const toggle = <T,>(held: T[], one: T) => (held.includes(one) ? held.filter((x) => x !== one) : [...held, one])
@@ -113,7 +114,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
             </Field>
           </div>
 
-          <Field label="Signal"><div><Segmented label="Signal" value={form.kind} onChange={(kind) => set({ kind })} options={KINDS} /></div></Field>
+          <Field label="Signal"><div><Segmented label="Signal" value={form.kind} onChange={(kind) => set(kindChange(kind))} options={KINDS} /></div></Field>
 
           {form.kind === 'traces' ? (
             <div className="flex flex-wrap gap-3">
@@ -129,6 +130,18 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
               <Field label="Measure" htmlFor="ar-m" className="flex-[1_1_120px]">
                 <NativeSelect id="ar-m" value={form.traceMeasure} onChange={(e) => set({ traceMeasure: e.target.value as Form['traceMeasure'] })}>
                   {TRACE_MEASURES.map((one) => <option key={one} value={one}>{one}</option>)}
+                </NativeSelect>
+              </Field>
+            </div>
+          ) : null}
+
+          {form.kind === 'silence' ? (
+            <div className="flex flex-wrap gap-3">
+              <Field label="Service" htmlFor="ar-ss" hint="Fires when it sent no span, log or metric over the window." className="flex-[1_1_160px]">
+                <NativeSelect id="ar-ss" value={form.service} onChange={(e) => set({ service: e.target.value })}>
+                  <option value="">Choose a service</option>
+                  {form.service && !names.includes(form.service) ? <option value={form.service}>{form.service}</option> : null}
+                  {names.map((one) => <option key={one} value={one}>{one}</option>)}
                 </NativeSelect>
               </Field>
             </div>

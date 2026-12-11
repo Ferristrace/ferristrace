@@ -180,6 +180,18 @@ impl<T: ServicePulse + Sync> ServicePulse for &T {
     }
 }
 
+impl<T: ServicePulse + Send + Sync> ServicePulse for std::sync::Arc<T> {
+    fn heard(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+        service: &str,
+        window: Window,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send {
+        self.as_ref().heard(org, project, service, window)
+    }
+}
+
 pub trait CulpritReader {
     fn culprits(
         &self,
