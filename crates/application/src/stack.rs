@@ -1,7 +1,7 @@
 use ferristrace_domain::{
     AckKey, AgentTokens, AlertMailer, BillingGateway, Clock, ClusterReader, CulpritReader,
     DeployFeed, ESCALATE_AFTER_SECS, InfraReader, IssueReader, LinkKey, LlmReader, LogReader,
-    LogSink, MetricReader, MetricSink, Photos, PlacementReader, QuotaPolicy, ReleaseReader,
+    LogSink, MetricReader, MetricSink, Photos, PlacementReader, Pusher, QuotaPolicy, ReleaseReader,
     ServicePulse, SpanPages, SpanReader, SpanSink, StatusMailer, TenantDirectory, UsageMeter,
     UsageReader, UserTokens, WebhookSender,
 };
