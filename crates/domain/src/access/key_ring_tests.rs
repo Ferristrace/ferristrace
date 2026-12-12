@@ -505,3 +505,57 @@ async fn a_refused_key_change_records_nothing() {
     assert_eq!(refused.err(), Some(KeyError::NotYoursToChange));
     assert!(notebook.entries().is_empty());
 }
+
+#[tokio::test]
+async fn an_expiry_is_handed_to_the_store_and_noted_in_the_audit_detail() {
+    let keys = Ring::default();
+    let notebook = Notebook::default();
+    let expiry = KeyExpiry::after(1_900_000_000_000, UnixSeconds::new(1_700_000_000))
+        .expect("a later instant");
+
+    let issued = noting(OrgRole::Admin, &keys, &notebook)
+        .issue(
+            &token(),
+            an_org(MINE),
+            None,
+            &KeyName::try_from("ci").expect("a name"),
+            &KeyScopes::ingest(),
+            Some(expiry),
+        )
+        .await
+        .expect("an administrator issues a key");
+
+    assert_eq!(
+        issued.key.expires_at_unix_nanos,
+        Some(1_900_000_000_000_000_000)
+    );
+    let entries = notebook.entries();
+    assert_eq!(
+        entries[0].detail.get("expires_at_unix_nanos"),
+        Some(Some("1900000000000000000"))
+    );
+}
+
+#[tokio::test]
+async fn a_key_issued_without_an_expiry_notes_none() {
+    let keys = Ring::default();
+    let notebook = Notebook::default();
+
+    let issued = noting(OrgRole::Admin, &keys, &notebook)
+        .issue(
+            &token(),
+            an_org(MINE),
+            None,
+            &KeyName::try_from("ci").expect("a name"),
+            &KeyScopes::ingest(),
+            None,
+        )
+        .await
+        .expect("an administrator issues a key");
+
+    assert_eq!(issued.key.expires_at_unix_nanos, None);
+    assert_eq!(
+        notebook.entries()[0].detail.get("expires_at_unix_nanos"),
+        Some(None)
+    );
+}

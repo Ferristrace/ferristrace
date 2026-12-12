@@ -6,6 +6,8 @@ mod alerts;
 #[cfg(test)]
 mod alerts_exceptions_tests;
 #[cfg(test)]
+mod alerts_key_expiry_tests;
+#[cfg(test)]
 mod alerts_llm_tests;
 #[cfg(test)]
 mod alerts_quota_tests;

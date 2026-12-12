@@ -587,6 +587,16 @@ mod tests {
     }
 
     #[test]
+    fn a_key_expiry_signal_is_stored_by_its_kind_alone_and_reads_back() {
+        let definition = kept(Signal::KeyExpiry);
+
+        let stored: serde_json::Value = serde_json::from_str(&encode(&definition)).expect("json");
+
+        assert_eq!(stored["signal"], serde_json::json!({"kind": "key_expiry"}));
+        assert_eq!(decode(&encode(&definition)), Some(definition));
+    }
+
+    #[test]
     fn an_llm_signal_without_a_filter_reads_as_unfiltered() {
         let stored = r#"{"signal":{"kind":"llm","measure":"calls","group_by":"model"},"condition":{"op":">","threshold":1.0},"window_s":300,"pending_s":0,"severity":"warning","no_data":"ok","channels":[]}"#;
 

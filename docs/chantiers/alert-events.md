@@ -114,7 +114,7 @@ Contracts (frozen):
 
 Web:
 - The key issuance form offers an optional expiry date; the key list shows it, and marks an expired key.
-- An eighth signal, "Key expiry", scoped to the rule's project like the others. Picking it sets `<=` `7` and hides the window; the unit reads "days". The summary reads `days to the soonest key expiry <= 7`; the scope reads "keys of the project" or "every key". The link opens the API keys settings.
+- An eighth signal, "Key expiry", scoped to the rule's project like the others. Picking it sets `<=` `7` and hides the window, in the editor and in the detail; the unit reads "days". The summary reads `days to the soonest key expiry <= 7 days`; the scope reads "keys of the project" or "every key". The link opens the API keys settings.
 
 Acceptance:
 1. A key issued with an expiry lists it; one issued with a past expiry is refused with 422; one issued without lists none.
@@ -131,9 +131,9 @@ One agent compiles at a time.
 | WS | Owner | Files | State |
 |---|---|---|---|
 | WS0 contracts | Opus | domain access and alerts, application probe, issue use case and registry, api key and alert bodies, codec arm | done |
-| WS1 Postgres and compile | Sonnet | `crates/postgres/` (migration, `api_keys.rs`, `keys.rs`), every `ApiKeys` fake and `ApiKey` literal | |
-| WS2 Rust tests | Sonnet | domain, postgres, application and api tests for the acceptance lines | |
-| WS3 web | Sonnet | `web/src/` key settings and alerts, `web/tests/` | |
+| WS1 Postgres and compile | Sonnet | `crates/postgres/` (migration, `api_keys.rs`, `keys.rs`), every `ApiKeys` fake and `ApiKey` literal | done |
+| WS2 Rust tests | Sonnet | domain, postgres, application and api tests for the acceptance lines | done |
+| WS3 web | Sonnet | `web/src/` key settings and alerts, `web/tests/` | done |
 
 ## Decisions
 

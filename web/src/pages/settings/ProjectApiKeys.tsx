@@ -9,7 +9,7 @@ import { Card } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { Field, Input } from '@/components/ui/input'
 import { Alert, Table, Td, Th, Tr, SortTh } from '@/components/ui/misc'
-import { KEY_SCOPES, keyNameProblem, useIssueKey, useKeys, useRevokeKey, type ApiKey, type IssuedKey, type KeyScope } from '@/data/keys'
+import { KEY_SCOPES, expiryEndOfDay, expiryProblem, keyExpired, keyNameProblem, useIssueKey, useKeys, useRevokeKey, type ApiKey, type IssuedKey, type KeyScope } from '@/data/keys'
 import { useCatalogue } from '@/data/projects'
 import { stamp } from '@/lib/format'
 import { Link } from '@/lib/router'
@@ -33,9 +33,10 @@ export function ProjectApiKeys() {
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
   const [scopes, setScopes] = useState<KeyScope[]>(['ingest'])
+  const [expiry, setExpiry] = useState('')
   const [issued, setIssued] = useState<IssuedKey | null>(null)
   const [revoking, setRevoking] = useState<ApiKey | null>(null)
-  const { sorting, dir, on } = useSortState<'name' | 'prefix' | 'scopes' | 'created' | 'used'>()
+  const { sorting, dir, on } = useSortState<'name' | 'prefix' | 'scopes' | 'created' | 'expires' | 'used'>()
 
   const catalogue = projects ?? []
   const project = catalogue.find((one) => one.id === chosen) ?? catalogue[0]
@@ -55,14 +56,18 @@ export function ProjectApiKeys() {
   const held = sorted(
     (keys ?? []).filter((one) => one.project === project.id || one.project === null),
     sorting,
-    (k, key) => (key === 'name' ? k.name || null : key === 'prefix' ? k.prefix : key === 'scopes' ? k.scopes.join(',') : key === 'created' ? k.created_at_ms : k.last_used_at_ms),
+    (k, key) => (key === 'name' ? k.name || null : key === 'prefix' ? k.prefix : key === 'scopes' ? k.scopes.join(',') : key === 'created' ? k.created_at_ms : key === 'expires' ? k.expires_at_ms : k.last_used_at_ms),
   )
   const problem = name.length === 0 ? null : keyNameProblem(name)
+  const now = Date.now()
+  const expiryIssue = expiryProblem(expiry, now)
+  const expiresAt = expiryEndOfDay(expiry)
   const close = () => {
     setAsking(false)
     setIssued(null)
     setName('')
     setScopes(['ingest'])
+    setExpiry('')
   }
   const toggle = (scope: KeyScope) => setScopes((now) => (now.includes(scope) ? now.filter((one) => one !== scope) : KEY_SCOPES.filter((one) => one === scope || now.includes(one))))
 
@@ -75,15 +80,16 @@ export function ProjectApiKeys() {
       <Card className="overflow-x-auto">
         {keys ? (
           <Table>
-            <thead><tr><SortTh label="Name" dir={dir('name')} onSort={on('name')} /><SortTh label="Key" dir={dir('prefix')} onSort={on('prefix')} className="w-[200px]" /><SortTh label="Scopes" dir={dir('scopes')} onSort={on('scopes')} className="w-[140px]" /><SortTh label="Created" dir={dir('created')} onSort={on('created', 'desc')} className="w-[170px]" /><SortTh label="Last used" dir={dir('used')} onSort={on('used', 'desc')} className="w-[170px]" />{mayChange ? <Th className="w-[100px]"><span className="sr-only">Actions</span></Th> : null}</tr></thead>
+            <thead><tr><SortTh label="Name" dir={dir('name')} onSort={on('name')} /><SortTh label="Key" dir={dir('prefix')} onSort={on('prefix')} className="w-[200px]" /><SortTh label="Scopes" dir={dir('scopes')} onSort={on('scopes')} className="w-[140px]" /><SortTh label="Created" dir={dir('created')} onSort={on('created', 'desc')} className="w-[170px]" /><SortTh label="Expires" dir={dir('expires')} onSort={on('expires')} className="w-[170px]" /><SortTh label="Last used" dir={dir('used')} onSort={on('used', 'desc')} className="w-[170px]" />{mayChange ? <Th className="w-[100px]"><span className="sr-only">Actions</span></Th> : null}</tr></thead>
             <tbody>
-              {held.length === 0 ? <Tr><Td colSpan={mayChange ? 6 : 5} className="text-muted-foreground">No key authenticates for this project yet.</Td></Tr> : null}
+              {held.length === 0 ? <Tr><Td colSpan={mayChange ? 7 : 6} className="text-muted-foreground">No key authenticates for this project yet.</Td></Tr> : null}
               {held.map((k) => (
                 <Tr key={k.id}>
                   <Td><span className="flex flex-wrap items-center gap-2"><span className={k.name ? 'font-semibold' : 'text-muted-foreground'}>{k.name || 'unnamed'}</span>{k.project === null ? <Badge variant="accent">All projects</Badge> : null}</span></Td>
                   <Td className="font-mono">{k.prefix}<span className="text-faint-foreground">••••••</span></Td>
                   <Td><span className="flex gap-1">{k.scopes.map((s) => <Badge key={s} variant="outline">{s}</Badge>)}</span></Td>
                   <Td className="font-mono">{stamp(k.created_at_ms)}</Td>
+                  <Td className={k.expires_at_ms === null ? 'font-mono text-muted-foreground' : 'font-mono'}>{k.expires_at_ms === null ? 'Never' : <span className="flex flex-wrap items-center gap-2">{stamp(k.expires_at_ms)}{keyExpired(k, now) ? <Badge variant="destructive">Expired</Badge> : null}</span>}</Td>
                   <Td className={k.last_used_at_ms === null ? 'font-mono text-muted-foreground' : 'font-mono'}>{k.last_used_at_ms === null ? 'never' : stamp(k.last_used_at_ms)}</Td>
                   {mayChange ? <Td numeric><Button variant="ghost" size="sm" className="text-destructive-text" onClick={() => setRevoking(k)}>Revoke</Button></Td> : null}
                 </Tr>
@@ -107,12 +113,14 @@ export function ProjectApiKeys() {
               onSubmit={(e) => {
                 e.preventDefault()
                 issue.mutate(
-                  { name, scopes, project: project.id },
+                  { name, scopes, project: project.id, ...(expiresAt === null ? {} : { expires_at_ms: expiresAt }) },
                   { onSuccess: setIssued, onError: (error) => toast.error(because(error, 'The key was not created')) },
                 )
               }}
             >
               <Field label="Name" htmlFor="ak-n" hint="Where the key will live, so you know what breaks when you revoke it."><Input id="ak-n" value={name} aria-invalid={problem ? true : undefined} onChange={(e) => setName(e.target.value)} autoFocus /></Field>
+              <Field label="Expires" htmlFor="ak-e" hint="Optional. The key stops working at the end of this day, in your time zone."><Input id="ak-e" type="date" value={expiry} aria-invalid={expiryIssue ? true : undefined} onChange={(e) => setExpiry(e.target.value)} /></Field>
+              {expiryIssue ? <span className="text-caption text-destructive-text">{expiryIssue}</span> : null}
               {problem ? <span className="text-caption text-destructive-text">{problem}</span> : null}
               <fieldset className="flex flex-col gap-2">
                 <legend className="mb-1 text-control font-semibold">Scopes</legend>
@@ -123,7 +131,7 @@ export function ProjectApiKeys() {
                   </label>
                 ))}
               </fieldset>
-              <DialogFooter><Button type="button" onClick={close}>Cancel</Button><Button variant="primary" type="submit" disabled={issue.isPending || scopes.length === 0 || keyNameProblem(name) !== null}>Create key</Button></DialogFooter>
+              <DialogFooter><Button type="button" onClick={close}>Cancel</Button><Button variant="primary" type="submit" disabled={issue.isPending || scopes.length === 0 || keyNameProblem(name) !== null || expiryIssue !== null}>Create key</Button></DialogFooter>
             </form>
           )}
         </DialogContent>

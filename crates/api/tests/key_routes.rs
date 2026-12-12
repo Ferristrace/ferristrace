@@ -1072,3 +1072,55 @@ async fn a_project_bound_read_key_lists_the_placements_of_its_project_only() {
     );
     assert_eq!(harness.looked.asked(), vec![Some(a_project(STOREFRONT))]);
 }
+
+#[tokio::test]
+async fn a_key_issued_with_an_expiry_returns_and_lists_it_and_one_without_lists_none() {
+    let harness = Harness::new();
+
+    let timed = harness
+        .issued(r#"{"name":"timed","scopes":["ingest"],"expires_at_ms":4102444800000}"#)
+        .await;
+    let open = harness
+        .issued(r#"{"name":"open","scopes":["ingest"]}"#)
+        .await;
+    let (status, listed) = harness
+        .served(
+            OrgRole::Member,
+            as_session(Method::GET, &keys_of(MINE), None),
+        )
+        .await;
+
+    assert_eq!(timed["key"]["expires_at_ms"], 4_102_444_800_000u64);
+    assert_eq!(open["key"]["expires_at_ms"], serde_json::Value::Null);
+    assert_eq!(status, StatusCode::OK);
+    let listed = read(&listed);
+    assert_eq!(listed["keys"][0]["name"], "timed");
+    assert_eq!(listed["keys"][0]["expires_at_ms"], 4_102_444_800_000u64);
+    assert_eq!(listed["keys"][1]["name"], "open");
+    assert_eq!(listed["keys"][1]["expires_at_ms"], serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn a_key_issued_with_an_expiry_not_after_now_is_refused_with_422_and_kept_nowhere() {
+    let harness = Harness::new();
+
+    let (status, body) = harness
+        .served(
+            OrgRole::Admin,
+            as_session(
+                Method::POST,
+                &keys_of(MINE),
+                Some(r#"{"name":"late","scopes":["ingest"],"expires_at_ms":0}"#),
+            ),
+        )
+        .await;
+    let (_, listed) = harness
+        .served(
+            OrgRole::Member,
+            as_session(Method::GET, &keys_of(MINE), None),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(read(&listed)["keys"], serde_json::json!([]));
+}

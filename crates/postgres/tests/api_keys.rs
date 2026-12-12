@@ -1,6 +1,7 @@
 use ferristrace_domain::{
-    AccountId, ApiKeys, ApiSecret, IngestKey, KeyName, KeyScope, KeyScopes, ProjectId, ProjectName,
-    Projects, ReadGrant, TenantDirectory, TenantId, UnknownKey,
+    AccountId, ApiKeys, ApiSecret, IngestKey, KeyExpiries, KeyExpiry, KeyName, KeyScope, KeyScopes,
+    ProjectId, ProjectName, Projects, ReadGrant, TenantDirectory, TenantId, UnixSeconds,
+    UnknownKey,
 };
 use ferristrace_infra::FixedClock;
 use ferristrace_postgres::{CONTROL_PLANE, Postgres, PostgresDirectory};
@@ -352,4 +353,274 @@ async fn one_organisation_neither_lists_nor_revokes_the_keys_of_another() {
     assert_eq!(keys.list(theirs).await, Ok(Vec::new()));
     assert_eq!(keys.revoke(theirs, issued.key.id).await, Ok(false));
     assert_eq!(keys.list(mine).await.map(|listed| listed.len()), Ok(1));
+}
+
+fn expiring_in(seconds: u64) -> KeyExpiry {
+    KeyExpiry::after((NOW + seconds) * 1_000, UnixSeconds::new(NOW)).expect("a later instant")
+}
+
+fn nanos_in(seconds: u64) -> u64 {
+    (NOW + seconds) * 1_000_000_000
+}
+
+async fn soonest(
+    pg: &Postgres<FixedClock>,
+    org: TenantId,
+    project: Option<ProjectId>,
+) -> Option<u64> {
+    committed!(*pg, |keys: ApiKeys| keys.soonest_expiry(org, project).await)
+        .expect("the soonest expiry")
+}
+
+#[tokio::test]
+async fn a_key_issued_with_an_expiry_lists_it_and_one_without_lists_none() {
+    let Some(pool) = control_plane("api_keys_expiry_listed").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    let keys = backend::api_keys(&pg);
+
+    let timed = keys
+        .issue(
+            org,
+            None,
+            &a_name("timed"),
+            &KeyScopes::ingest(),
+            owner,
+            Some(expiring_in(3_600)),
+        )
+        .await
+        .expect("the issue");
+    let open = keys
+        .issue(
+            org,
+            None,
+            &a_name("open"),
+            &KeyScopes::ingest(),
+            owner,
+            None,
+        )
+        .await
+        .expect("the issue");
+    let listed = keys.list(org).await.expect("the list");
+
+    assert_eq!(timed.key.expires_at_unix_nanos, Some(nanos_in(3_600)));
+    assert_eq!(open.key.expires_at_unix_nanos, None);
+    let find = |id| listed.iter().find(|key| key.id == id).expect("listed");
+    assert_eq!(
+        find(timed.key.id).expires_at_unix_nanos,
+        Some(nanos_in(3_600))
+    );
+    assert_eq!(find(open.key.id).expires_at_unix_nanos, None);
+}
+
+#[tokio::test]
+async fn an_expired_key_neither_grants_nor_ingests_while_one_not_yet_expired_does() {
+    let Some(pool) = control_plane("api_keys_expiry_refused").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    let issued = backend::api_keys(&pg)
+        .issue(
+            org,
+            None,
+            &a_name("everything"),
+            &scopes(&[KeyScope::Ingest, KeyScope::Read]),
+            owner,
+            Some(expiring_in(1_000)),
+        )
+        .await
+        .expect("the issue");
+    let before = Postgres::new(pool.clone(), FixedClock::at(NOW + 999));
+    let after = Postgres::new(pool.clone(), FixedClock::at(NOW + 1_001));
+
+    let live = backend::api_keys(&before).grant_for(&issued.secret).await;
+    let lapsed = backend::api_keys(&after).grant_for(&issued.secret).await;
+    let ingested = PostgresDirectory::new(pool.clone(), FixedClock::at(NOW + 999))
+        .resolve(&as_ingest(&issued.secret))
+        .await;
+    let at_the_instant = PostgresDirectory::new(pool.clone(), FixedClock::at(NOW + 1_000))
+        .resolve(&as_ingest(&issued.secret))
+        .await;
+    let refused = PostgresDirectory::new(pool.clone(), FixedClock::at(NOW + 1_001))
+        .resolve(&as_ingest(&issued.secret))
+        .await;
+
+    assert_eq!(live, Ok(Some(ReadGrant { org, project: None })));
+    assert_eq!(lapsed, Ok(None));
+    assert_eq!(ingested.map(|scope| scope.tenant), Ok(org));
+    assert_eq!(at_the_instant, Err(UnknownKey));
+    assert_eq!(refused, Err(UnknownKey));
+}
+
+#[tokio::test]
+async fn a_key_without_an_expiry_is_accepted_at_any_time() {
+    let Some(pool) = control_plane("api_keys_expiry_none").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    let issued = backend::api_keys(&pg)
+        .issue(
+            org,
+            None,
+            &a_name("everything"),
+            &scopes(&[KeyScope::Ingest, KeyScope::Read]),
+            owner,
+            None,
+        )
+        .await
+        .expect("the issue");
+    let far = Postgres::new(pool.clone(), FixedClock::at(NOW * 2));
+    let directory = PostgresDirectory::new(pool.clone(), FixedClock::at(NOW * 2));
+
+    let granted = backend::api_keys(&far).grant_for(&issued.secret).await;
+
+    assert!(matches!(granted, Ok(Some(_))));
+    assert!(directory.resolve(&as_ingest(&issued.secret)).await.is_ok());
+}
+
+#[tokio::test]
+async fn the_soonest_expiry_is_the_smallest_among_the_live_keys_of_the_organisation() {
+    let Some(pool) = control_plane("api_keys_soonest").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    let (theirs, their_owner) = an_org(&pool, "theirs@example.com").await;
+    let keys = backend::api_keys(&pg);
+    assert_eq!(soonest(&pg, org, None).await, None);
+    for (target, by, name, seconds) in [
+        (org, owner, "later", Some(9_000)),
+        (org, owner, "sooner", Some(5_000)),
+        (org, owner, "never", None),
+        (theirs, their_owner, "foreign", Some(100)),
+    ] {
+        keys.issue(
+            target,
+            None,
+            &a_name(name),
+            &KeyScopes::ingest(),
+            by,
+            seconds.map(expiring_in),
+        )
+        .await
+        .expect("the issue");
+    }
+    let revoked = keys
+        .issue(
+            org,
+            None,
+            &a_name("revoked"),
+            &KeyScopes::ingest(),
+            owner,
+            Some(expiring_in(10)),
+        )
+        .await
+        .expect("the issue");
+
+    assert_eq!(soonest(&pg, org, None).await, Some(nanos_in(10)));
+
+    keys.revoke(org, revoked.key.id).await.expect("the revoke");
+
+    assert_eq!(soonest(&pg, org, None).await, Some(nanos_in(5_000)));
+    assert_eq!(soonest(&pg, theirs, None).await, Some(nanos_in(100)));
+}
+
+#[tokio::test]
+async fn an_expired_key_not_yet_revoked_still_counts_as_the_soonest() {
+    let Some(pool) = control_plane("api_keys_soonest_expired").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    backend::api_keys(&pg)
+        .issue(
+            org,
+            None,
+            &a_name("lapsing"),
+            &KeyScopes::ingest(),
+            owner,
+            Some(expiring_in(60)),
+        )
+        .await
+        .expect("the issue");
+    let later = Postgres::new(pool.clone(), FixedClock::at(NOW + 120));
+
+    assert_eq!(soonest(&later, org, None).await, Some(nanos_in(60)));
+}
+
+#[tokio::test]
+async fn the_soonest_expiry_of_a_project_ignores_other_projects_but_counts_wide_keys() {
+    let Some(pool) = control_plane("api_keys_soonest_project").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    let storefront = a_project(&pool, org, "storefront").await;
+    let billing = a_project(&pool, org, "billing").await;
+    let keys = backend::api_keys(&pg);
+    let mut wide = None;
+    for (project, name, seconds) in [
+        (Some(storefront), "storefront", 5_000),
+        (Some(billing), "billing", 100),
+        (None, "wide", 7_000),
+    ] {
+        let issued = keys
+            .issue(
+                org,
+                project,
+                &a_name(name),
+                &KeyScopes::ingest(),
+                owner,
+                Some(expiring_in(seconds)),
+            )
+            .await
+            .expect("the issue");
+        if project.is_none() {
+            wide = Some(issued.key.id);
+        }
+    }
+
+    assert_eq!(soonest(&pg, org, None).await, Some(nanos_in(100)));
+    assert_eq!(
+        soonest(&pg, org, Some(storefront)).await,
+        Some(nanos_in(5_000))
+    );
+    assert_eq!(soonest(&pg, org, Some(billing)).await, Some(nanos_in(100)));
+
+    keys.revoke(org, wide.expect("the wide key"))
+        .await
+        .expect("the revoke");
+    let storefront_only = soonest(&pg, org, Some(storefront)).await;
+
+    assert_eq!(storefront_only, Some(nanos_in(5_000)));
+}
+
+#[tokio::test]
+async fn the_wide_keys_alone_set_the_soonest_expiry_of_a_project_without_keys() {
+    let Some(pool) = control_plane("api_keys_soonest_wide").await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let (org, owner) = an_org(&pool, "owner@example.com").await;
+    let storefront = a_project(&pool, org, "storefront").await;
+    backend::api_keys(&pg)
+        .issue(
+            org,
+            None,
+            &a_name("wide"),
+            &KeyScopes::ingest(),
+            owner,
+            Some(expiring_in(7_000)),
+        )
+        .await
+        .expect("the issue");
+
+    assert_eq!(
+        soonest(&pg, org, Some(storefront)).await,
+        Some(nanos_in(7_000))
+    );
 }

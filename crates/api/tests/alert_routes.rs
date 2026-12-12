@@ -1501,3 +1501,19 @@ impl KeyExpiries for TwoKeys {
         Ok(None)
     }
 }
+
+#[tokio::test]
+async fn a_key_expiry_rule_is_created_and_read_back() {
+    let harness = Harness::new();
+    let mut body = new_exceptions("Key expiry", &Value::Null);
+    body["signal"] = json!({"kind": "key_expiry"});
+    body["condition"] = json!({"op": "<=", "threshold": 7});
+
+    let made = created(&harness, body).await;
+
+    assert_eq!(made["signal"], json!({"kind": "key_expiry"}));
+    let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (status, one) = harness.admin(Method::GET, &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["signal"], json!({"kind": "key_expiry"}));
+}
