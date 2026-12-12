@@ -9,8 +9,8 @@ use super::errors::{AlertError, BadRule, BadSilence, ProbeError};
 use super::ports::{AlertChannels, SignalProbe};
 use super::value_objects::{
     AlertSeverity, AlertStatus, ChannelId, ChannelName, Comparison, Condition, Definition,
-    DefinitionParts, Destination, EventId, Labels, NoDataPolicy, RuleName, Signal, TraceMeasure,
-    TraceSignal,
+    DefinitionParts, Destination, EventId, Labels, NoDataPolicy, RuleName, Runbook, Signal,
+    TraceMeasure, TraceSignal,
 };
 use crate::access::key_ring_tests::{
     MINE, MemberOfMine, OTHER, OURS, OneProject, OneSession, Ring, THEIRS, a_project, an_org,
@@ -66,6 +66,7 @@ fn scheduled<'a>(
 
 fn definition(channels: Vec<ChannelId>) -> Definition {
     Definition::new(DefinitionParts {
+        runbook: None,
         signal: Signal::Traces(TraceSignal {
             service: Some("checkout".into()),
             operation: None,
@@ -303,6 +304,45 @@ async fn a_patch_is_merged_validated_and_audited_by_what_it_changed() {
             Action::AlertEnabled,
         ]
     );
+}
+
+#[tokio::test]
+async fn a_patch_sets_keeps_and_clears_the_runbook() {
+    let (ledger, notebook, keys) = (AlertLedger::default(), Notebook::default(), Ring::default());
+    let admin = book(OrgRole::Admin, &ledger, &notebook, &keys);
+    let id = admin
+        .create(&token(), an_org(MINE), &draft("One", None, Vec::new()))
+        .await
+        .expect("created")
+        .rule
+        .id;
+    let patched = |runbook| RulePatch {
+        runbook,
+        ..RulePatch::default()
+    };
+    let steps = Runbook::try_from("Restart the checkout pods").expect("a runbook");
+
+    let set = admin
+        .update(
+            &token(),
+            an_org(MINE),
+            id,
+            patched(Some(Some(steps.clone()))),
+        )
+        .await
+        .expect("set");
+    let kept = admin
+        .update(&token(), an_org(MINE), id, patched(None))
+        .await
+        .expect("kept");
+    let cleared = admin
+        .update(&token(), an_org(MINE), id, patched(Some(None)))
+        .await
+        .expect("cleared");
+
+    assert_eq!(set.rule.definition.runbook(), Some(&steps));
+    assert_eq!(kept.rule.definition.runbook(), Some(&steps));
+    assert_eq!(cleared.rule.definition.runbook(), None);
 }
 
 #[tokio::test]

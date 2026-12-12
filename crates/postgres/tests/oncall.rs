@@ -165,6 +165,10 @@ async fn a_rule(pg: &Postgres<FixedClock>, crew: &Crew, page: Option<ScheduleId>
                 project: None,
                 enabled: true,
                 definition: Definition::new(DefinitionParts {
+                    runbook: Some(
+                        ferristrace_domain::Runbook::try_from("Roll back checkout")
+                            .expect("a runbook")
+                    ),
                     signal: Signal::Traces(TraceSignal {
                         service: Some("checkout".into()),
                         operation: None,
@@ -468,6 +472,10 @@ async fn a_page_notice_is_claimed_once_with_its_address_and_settles() {
     assert_eq!(claimed[0].email.as_str(), "ada@acme.example.com");
     assert_eq!(claimed[0].dispatch.headline.as_ref(), "Checkout errors");
     assert_eq!(claimed[0].dispatch.source, page.source);
+    assert_eq!(
+        claimed[0].dispatch.runbook.as_deref(),
+        Some("Roll back checkout")
+    );
     assert!(after_retry.is_empty());
     assert_eq!(retried[0].notice.attempt, 1);
     let status: String = sqlx::query_scalar("SELECT status FROM page_outbox")

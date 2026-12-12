@@ -13,8 +13,8 @@ use ferristrace_domain::{
     BadRule, ChannelChange, ChannelId, ChannelKind, ChannelName, ChannelView, Chat, Comparison,
     Condition, Definition, DefinitionParts, Delivery, Destination, ExceptionSignal, IssuedChannel,
     Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy,
-    Preview, ProjectId, RuleDraft, RuleId, RuleName, RulePatch, ScheduleId, SeriesState, Severity,
-    Signal, SilenceSignal, TenantId, TraceMeasure, TraceSignal, Watched,
+    Preview, ProjectId, RuleDraft, RuleId, RuleName, RulePatch, Runbook, ScheduleId, SeriesState,
+    Severity, Signal, SilenceSignal, TenantId, TraceMeasure, TraceSignal, Watched,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
@@ -339,6 +339,15 @@ pub struct RuleBody {
     page: Option<PageBody>,
     #[serde(default)]
     mentions: MentionsBody,
+    #[serde(default)]
+    runbook: Option<String>,
+}
+
+fn runbook_of(written: &str) -> Result<Option<Runbook>, BadRule> {
+    if written.trim().is_empty() {
+        return Ok(None);
+    }
+    Runbook::try_from(written).map(Some)
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -399,6 +408,12 @@ impl RuleBody {
             channels: channels_of(self.channels),
             page: self.page.map(PageBody::schedule),
             mentions: self.mentions.mentions()?,
+            runbook: self
+                .runbook
+                .as_deref()
+                .map(runbook_of)
+                .transpose()?
+                .flatten(),
         };
         Ok((
             self.name,
@@ -459,6 +474,8 @@ pub struct RulePatchBody {
     page: Given<PageBody>,
     #[serde(default)]
     mentions: Option<MentionsBody>,
+    #[serde(default)]
+    runbook: Given<String>,
 }
 
 impl RulePatchBody {
@@ -492,6 +509,11 @@ impl RulePatchBody {
                 .as_ref()
                 .map(MentionsBody::mentions)
                 .transpose()?,
+            runbook: match self.runbook {
+                Given::Absent => None,
+                Given::Cleared => Some(None),
+                Given::Set(written) => Some(runbook_of(&written)?),
+            },
         })
     }
 }
@@ -536,6 +558,7 @@ pub struct RuleView {
     channels: Vec<Uuid>,
     page: Option<PageBody>,
     mentions: MentionsBody,
+    runbook: Option<String>,
     state: StateBody,
 }
 
@@ -578,6 +601,9 @@ impl From<Watched> for RuleView {
                 schedule: schedule.as_uuid(),
             }),
             mentions: MentionsBody::of(definition.mentions()),
+            runbook: definition
+                .runbook()
+                .map(|runbook| runbook.as_str().to_owned()),
             state: StateBody {
                 status: overall.status.as_str(),
                 value: overall.value,

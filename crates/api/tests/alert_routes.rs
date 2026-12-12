@@ -1517,3 +1517,45 @@ async fn a_key_expiry_rule_is_created_and_read_back() {
     assert_eq!(status, StatusCode::OK, "{one}");
     assert_eq!(one["signal"], json!({"kind": "key_expiry"}));
 }
+
+#[tokio::test]
+async fn a_rule_keeps_its_runbook_until_cleared_and_refuses_one_too_long() {
+    let harness = Harness::new();
+    let mut body = checkout("Documented", None, &[]);
+    body["runbook"] =
+        json!("  Restart the checkout pods, then read https://wiki.example.com/checkout  ");
+
+    let (created, made) = harness
+        .admin(Method::POST, &alerts(MINE), Some(body.clone()))
+        .await;
+    let rule = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (_, untouched) = harness
+        .admin(Method::PATCH, &rule, Some(json!({"enabled": false})))
+        .await;
+    let (_, blanked) = harness
+        .admin(Method::PATCH, &rule, Some(json!({"runbook": "   "})))
+        .await;
+    let (_, rewritten) = harness
+        .admin(
+            Method::PATCH,
+            &rule,
+            Some(json!({"runbook": "Page payments"})),
+        )
+        .await;
+    let (_, cleared) = harness
+        .admin(Method::PATCH, &rule, Some(json!({"runbook": null})))
+        .await;
+    body["runbook"] = json!("a".repeat(4_001));
+    let (too_long, _) = harness.admin(Method::POST, &alerts(MINE), Some(body)).await;
+
+    assert_eq!(created, StatusCode::CREATED);
+    assert_eq!(
+        made["runbook"],
+        "Restart the checkout pods, then read https://wiki.example.com/checkout"
+    );
+    assert_eq!(untouched["runbook"], made["runbook"]);
+    assert_eq!(blanked["runbook"], Value::Null);
+    assert_eq!(rewritten["runbook"], "Page payments");
+    assert_eq!(cleared["runbook"], Value::Null);
+    assert_eq!(too_long, StatusCode::UNPROCESSABLE_ENTITY);
+}

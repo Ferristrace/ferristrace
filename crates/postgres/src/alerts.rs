@@ -447,6 +447,7 @@ impl PostgresAlertOutbox {
                     .map_or_else(Default::default, |held| {
                         mentions_of(Some(&held)).unwrap_or_default()
                     }),
+                runbook: row.get::<Option<String>, _>("runbook").map(Into::into),
             },
             channel: Channel {
                 id: channel,
@@ -493,7 +494,8 @@ impl AlertOutbox for PostgresAlertOutbox {
              e.labels::text AS labels, e.from_status AS from_status, e.to_status AS to_status, \
              e.value AS value, e.at_ms AS at_ms, e.context::text AS context, \
              c.name AS channel_name, c.kind AS kind, c.target AS target, \
-             c.secret_sealed AS secret_sealed, (a.definition->'mentions')::text AS mentions \
+             c.secret_sealed AS secret_sealed, (a.definition->'mentions')::text AS mentions, \
+             a.definition->>'runbook' AS runbook \
              FROM alert_outbox o \
              JOIN alerts a ON a.id = o.rule_id \
              JOIN alert_events e ON e.id = o.event_id \

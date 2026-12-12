@@ -58,6 +58,7 @@ impl HttpWebhooks {
                 "id": dispatch.rule.to_string(),
                 "name": &*dispatch.name,
                 "severity": dispatch.severity.as_str(),
+                "runbook": dispatch.runbook.as_deref(),
             },
             "from": dispatch.from.as_str(),
             "to": dispatch.to.as_str(),
@@ -301,6 +302,7 @@ mod tests {
         use uuid::Uuid;
 
         let mut dispatch = Dispatch {
+            runbook: None,
             rule: RuleId::new(Uuid::from_u128(7)),
             name: "Queue".into(),
             severity: AlertSeverity::Warning,
@@ -348,6 +350,31 @@ mod tests {
             .expect("an object")
             .remove("context");
         assert_eq!(stripped, without, "every other field is unchanged");
+    }
+
+    #[test]
+    fn a_payload_carries_the_runbook_even_on_resolution_and_null_without_one() {
+        use ferristrace_domain::{AlertStatus, Dispatch, TenantId};
+        use uuid::Uuid;
+
+        let org = TenantId::new(Uuid::from_u128(1));
+        let hooks = HttpWebhooks::new(WebhookSettings::default());
+        let resolved = Dispatch {
+            runbook: Some("Restart the checkout pods".into()),
+            ..Dispatch::sample(org, AlertStatus::Ok)
+        };
+        let bare = Dispatch {
+            runbook: None,
+            ..Dispatch::sample(org, AlertStatus::Firing)
+        };
+
+        let with: serde_json::Value =
+            serde_json::from_slice(&hooks.body_of(&resolved)).expect("json");
+        let without: serde_json::Value =
+            serde_json::from_slice(&hooks.body_of(&bare)).expect("json");
+
+        assert_eq!(with["alert"]["runbook"], "Restart the checkout pods");
+        assert_eq!(without["alert"]["runbook"], serde_json::Value::Null);
     }
 
     fn url(text: &str) -> WebhookUrl {

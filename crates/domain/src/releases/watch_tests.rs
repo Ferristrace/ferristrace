@@ -103,6 +103,7 @@ impl World {
                 project: Some(a_project(OURS)),
                 enabled: true,
                 definition: Definition::new(DefinitionParts {
+                    runbook: None,
                     signal,
                     condition: Condition::new(Comparison::Above, 5.0).expect("a threshold"),
                     window_secs: 300,

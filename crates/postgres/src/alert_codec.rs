@@ -3,8 +3,8 @@ use std::collections::BTreeMap;
 use ferristrace_domain::{
     Aggregation, AlertSeverity, ChannelId, Comparison, Condition, CulpritPod, Culprits, Definition,
     DefinitionParts, ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
-    MetricSignal, NoDataPolicy, Placement, PlacementName, ProjectId, ScheduleId, Severity, Signal,
-    SilenceSignal, TraceMeasure, TraceSignal, Workload,
+    MetricSignal, NoDataPolicy, Placement, PlacementName, ProjectId, Runbook, ScheduleId, Severity,
+    Signal, SilenceSignal, TraceMeasure, TraceSignal, Workload,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -151,6 +151,7 @@ pub(crate) fn encode(definition: &Definition) -> String {
             "roles": definition.mentions().roles(),
             "users": definition.mentions().users(),
         },
+        "runbook": definition.runbook().map(Runbook::as_str),
         "page": definition
             .page()
             .map_or(Value::Null, |schedule| json!({"schedule": schedule.to_string()})),
@@ -288,6 +289,10 @@ pub(crate) fn decode(text: &str) -> Option<Definition> {
             .collect::<Option<Vec<_>>>()?,
         page: decode_page(&value).ok()?,
         mentions: mentions_of(value.get("mentions"))?,
+        runbook: value
+            .get("runbook")
+            .and_then(Value::as_str)
+            .and_then(|written| Runbook::try_from(written).ok()),
     })
     .ok()
 }
@@ -369,8 +374,8 @@ mod tests {
     use ferristrace_domain::{
         Aggregation, AlertSeverity, ChannelId, Comparison, Condition, Definition, DefinitionParts,
         ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
-        MetricSignal, NoDataPolicy, ProjectId, ScheduleId, Severity, Signal, SilenceSignal,
-        TraceMeasure, TraceSignal,
+        MetricSignal, NoDataPolicy, ProjectId, Runbook, ScheduleId, Severity, Signal,
+        SilenceSignal, TraceMeasure, TraceSignal,
     };
     use uuid::Uuid;
 
@@ -437,6 +442,7 @@ mod tests {
                 &["223456789012345678".to_owned()],
             )
             .expect("ids"),
+            runbook: Some(Runbook::try_from("Page the payments team").expect("a runbook")),
         })
         .expect("a definition")
     }

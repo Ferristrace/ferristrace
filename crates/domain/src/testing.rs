@@ -411,6 +411,10 @@ impl crate::alerts::AlertOutbox for AlertLedger {
                 claimed.push(crate::alerts::Claimed {
                     notification: notification.clone(),
                     dispatch: crate::alerts::Dispatch {
+                        runbook: rule
+                            .definition
+                            .runbook()
+                            .map(|runbook| runbook.as_str().into()),
                         rule: rule.id,
                         name: rule.name.as_str().into(),
                         severity: rule.definition.severity(),
@@ -1316,6 +1320,7 @@ impl crate::oncall::Pages for OncallLedger {
                     notice: notice.clone(),
                     email: email.clone(),
                     dispatch: crate::oncall::PageDispatch {
+                        runbook: None,
                         page: page.id,
                         org: page.org,
                         source: page.source,

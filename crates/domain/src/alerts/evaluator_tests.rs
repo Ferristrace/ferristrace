@@ -142,6 +142,7 @@ fn following<'a>(
 
 fn parts(signal: Signal, channels: Vec<ChannelId>) -> DefinitionParts {
     DefinitionParts {
+        runbook: None,
         signal,
         condition: Condition::new(Comparison::Above, 5.0).expect("a threshold"),
         window_secs: 300,

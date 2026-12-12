@@ -146,6 +146,7 @@ async fn quiet_rule(ledger: &AlertLedger, no_data: NoDataPolicy) {
                 no_data,
                 channels: Vec::new(),
                 page: None,
+                runbook: None,
                 mentions: ferristrace_domain::Mentions::default(),
             })
             .expect("a definition"),
