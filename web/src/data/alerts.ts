@@ -57,6 +57,7 @@ export type RuleDefinition = {
   channels: string[]
   page: { schedule: string } | null
   mentions: { roles: string[]; users: string[] }
+  runbook: string | null
 }
 
 export type Rule = RuleDefinition & { id: string; state: RuleState; silenced_until_ms: number | null }
@@ -159,6 +160,7 @@ export const HISTORY_DAYS = 30
 export const WINDOW_MIN_S = 60
 export const WINDOW_MAX_S = 86_400
 export const PENDING_MAX_S = 3_600
+export const RUNBOOK_MAX_BYTES = 4_000
 
 const FRESH_MS = 15_000
 
@@ -344,6 +346,7 @@ export const definitionOf = (rule: Rule): RuleDefinition => ({
   channels: rule.channels,
   page: rule.page,
   mentions: rule.mentions,
+  runbook: rule.runbook ?? null,
 })
 
 export function duration(seconds: number): string {
