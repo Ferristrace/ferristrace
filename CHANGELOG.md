@@ -4,6 +4,33 @@ All notable changes to FerrisTrace. Generated from the conventional commits betw
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-12
+
+### Added
+
+- **web**: Use the pixel comet crab as the logo (#437)
+- **web**: Rank pod usage on the node page (#439)
+- **push**: Send on-call pages to the phone (#459)
+- **alerts**: Alert when a service stops sending telemetry (#461)
+- **alerts**: Alert when an exception group is seen for the first time (#462)
+- **alerts**: Alert when the organisation nears its monthly quota (#463)
+- **keys**: Issue a key with an expiry and alert before it expires (#464)
+- **digest**: Mail the weekly digest every Monday (#465)
+- **alerts**: Send a rule's runbook with its notifications (#467)
+- **push**: Acknowledge a page from its notification (#469)
+
+### Documentation
+
+- Point contributors and releases at main (#434)
+- **readme**: Describe the whole product (#438)
+
+### Fixed
+
+- **web**: Show only the section name when the sidebar is collapsed (#435)
+- **web**: Highlight one page at a time in the navigation (#436)
+- **deps**: Bump lettre to 0.11.26 (#466)
+- **application**: Restore the Pusher import lost in the #461 merge (#468)
+
 ## [0.1.1] - 2026-12-08
 
 ### Added
