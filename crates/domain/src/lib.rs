@@ -9,6 +9,7 @@ pub mod audit;
 pub mod catalogue;
 pub mod cluster;
 pub mod dashboard;
+pub mod digest;
 pub mod explore;
 pub mod export;
 pub mod identity;
@@ -78,6 +79,7 @@ pub use dashboard::{
     PanelError, PanelReader, PanelRequest, PanelResult, QueryError as PanelQueryError,
     Scope as DashboardScope, Tags as DashboardTags, Variables as PanelVariables,
 };
+pub use digest::{Digest, DigestBook, DigestMailer, DigestSource, Mailed, Postman};
 pub use explore::{
     AttributeFilter, AttributeKey, BadQuery, BadWindow, CacheGrouping, CachePoint, CacheSeries,
     CacheSummary, Clause, DurationRange, Explore, ExploreError, Expr, FACET_VALUES, FacetFilter,

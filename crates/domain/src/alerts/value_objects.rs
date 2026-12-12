@@ -254,6 +254,7 @@ pub enum Duty {
     Announce,
     Deploys,
     Narrate,
+    Digest,
 }
 
 spelled!(Duty {
@@ -263,6 +264,7 @@ spelled!(Duty {
     Announce => "announce",
     Deploys => "deploys",
     Narrate => "narrate",
+    Digest => "digest",
 });
 
 #[derive(Debug, Clone, Copy, PartialEq)]
