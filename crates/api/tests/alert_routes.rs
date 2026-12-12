@@ -1474,3 +1474,19 @@ async fn a_blank_service_on_an_exceptions_rule_is_stored_as_no_service() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_quota_rule_is_created_and_read_back() {
+    let harness = Harness::new();
+    let mut body = new_exceptions("Quota", &Value::Null);
+    body["signal"] = json!({"kind": "quota"});
+    body["condition"] = json!({"op": ">=", "threshold": 80});
+
+    let made = created(&harness, body).await;
+
+    assert_eq!(made["signal"], json!({"kind": "quota"}));
+    let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (status, one) = harness.admin(Method::GET, &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["signal"], json!({"kind": "quota"}));
+}

@@ -78,7 +78,7 @@ Contracts (frozen):
 - `Ferristrace::with_allowances(Option<Allowances>)`. The server builds one `Allowances` handle, refreshed every twenty seconds, and gives it to both the ingest quota (`StaticQuota::sharing`) and the app.
 - Stored and sent as `{"kind":"quota"}`.
 
-Web: a seventh signal, "Quota", with no scope. Picking it sets `>=` `80`, clears the project and hides the project and window fields; the unit reads "%". The summary reads `monthly quota used >= 80 %`; the scope reads "organisation".
+Web: a seventh signal, "Quota", with no scope. Picking it sets `>=` `80`, clears the project and hides the project and window fields, in the editor and in the detail; the unit reads "%". The summary reads `monthly quota used >= 80 %`; the scope reads "organisation"; the link opens the usage page.
 
 Acceptance:
 1. An organisation that used 80 of its 100 bytes reads 80; a rule `>= 80` fires and one `>= 90` does not.
@@ -95,8 +95,8 @@ One agent compiles at a time.
 | WS | Owner | Files | State |
 |---|---|---|---|
 | WS0 contracts | Opus | domain signal and quota, application probe and app, postgres codec arm, api body arm, server wiring | done |
-| WS1 Rust tests | Sonnet | domain `value_objects_tests.rs` and `quota_tests.rs`, postgres codec tests, `crates/api/tests/alert_routes.rs`, new `crates/application/src/alerts_quota_tests.rs` | |
-| WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | |
+| WS1 Rust tests | Sonnet | domain `value_objects_tests.rs` and `quota_tests.rs`, postgres codec tests, `crates/api/tests/alert_routes.rs`, new `crates/application/src/alerts_quota_tests.rs` | done |
+| WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | done |
 
 ## Decisions
 

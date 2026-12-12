@@ -8,6 +8,8 @@ mod alerts_exceptions_tests;
 #[cfg(test)]
 mod alerts_llm_tests;
 #[cfg(test)]
+mod alerts_quota_tests;
+#[cfg(test)]
 mod alerts_silence_tests;
 mod audit;
 mod catalogue;
