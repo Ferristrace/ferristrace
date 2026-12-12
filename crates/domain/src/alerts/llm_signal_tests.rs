@@ -132,6 +132,7 @@ fn the_query_carries_the_filters_the_group_and_the_narrower_project() {
 
 fn definition(signal: LlmSignal) -> Result<Definition, super::errors::BadRule> {
     Definition::new(DefinitionParts {
+        runbook: None,
         signal: Signal::Llm(signal),
         condition: Condition::new(Comparison::Above, 10.0).expect("a threshold"),
         window_secs: 3_600,

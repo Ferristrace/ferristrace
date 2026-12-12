@@ -110,13 +110,20 @@ fn slack_pings(design: &Design, dispatch: &Dispatch) -> String {
     groups.chain(people).collect::<Vec<_>>().join(" ")
 }
 
+const WHAT_TO_DO: &str = "What to do";
+
 fn slack_fields(design: &Design, dispatch: &Dispatch, link: &str) -> Vec<Value> {
-    let mut fields: Vec<Value> = facts(dispatch, design.shown)
-        .into_iter()
-        .map(|(name, value)| {
-            json!({"title": slack_text(&name), "value": slack_text(&value), "short": true})
+    let runbook = dispatch.runbook_to_follow().map(|runbook| {
+        json!({
+            "title": WHAT_TO_DO,
+            "value": slack_text(&shortened(runbook, MAX_FIELD)),
+            "short": false,
         })
-        .collect();
+    });
+    let facts = facts(dispatch, design.shown).into_iter().map(|(name, value)| {
+        json!({"title": slack_text(&name), "value": slack_text(&value), "short": true})
+    });
+    let mut fields: Vec<Value> = runbook.into_iter().chain(facts).collect();
     for field in &design.fields {
         let name = slack_text(&rendered(&field.name, dispatch, link, 200));
         let value = slack_text(&rendered(&field.value, dispatch, link, MAX_FIELD));
@@ -257,7 +264,14 @@ fn iso(at_ms: u64) -> Option<String> {
 }
 
 fn discord_fields(design: &Design, dispatch: &Dispatch, link: &str) -> Vec<Value> {
-    let mut fields: Vec<Value> = facts(dispatch, design.shown)
+    let runbook = dispatch.runbook_to_follow().map(|runbook| {
+        json!({
+            "name": WHAT_TO_DO,
+            "value": shortened(runbook, MAX_FIELD),
+            "inline": false,
+        })
+    });
+    let facts = facts(dispatch, design.shown)
         .into_iter()
         .map(|(name, value)| {
             json!({
@@ -265,8 +279,8 @@ fn discord_fields(design: &Design, dispatch: &Dispatch, link: &str) -> Vec<Value
                 "value": shortened(&value, MAX_FIELD),
                 "inline": true,
             })
-        })
-        .collect();
+        });
+    let mut fields: Vec<Value> = runbook.into_iter().chain(facts).collect();
     for field in &design.fields {
         let name = rendered(&field.name, dispatch, link, 200);
         let value = rendered(&field.value, dispatch, link, MAX_FIELD);
@@ -452,6 +466,7 @@ mod tests {
 
     fn dispatch(name: &str, to: AlertStatus) -> Dispatch {
         Dispatch {
+            runbook: None,
             rule: RuleId::new(Uuid::from_u128(7)),
             name: name.into(),
             severity: AlertSeverity::Critical,
@@ -488,6 +503,48 @@ mod tests {
                 .iter()
                 .any(|f| f["title"] == "Value" && f["value"] == "7.5")
         );
+    }
+
+    #[test]
+    fn a_firing_alert_leads_with_what_to_do_in_full_width_and_a_resolved_one_does_not() {
+        let with_runbook = |to| Dispatch {
+            runbook: Some(format!("Restart the pods. {}", "x".repeat(2_000)).into()),
+            ..dispatch("Checkout errors", to)
+        };
+
+        let firing_slack = slack(
+            &Design::default(),
+            &with_runbook(AlertStatus::Firing),
+            "https://x/a",
+        );
+        let firing_discord = discord(
+            &Design::default(),
+            &with_runbook(AlertStatus::Firing),
+            "https://x/a",
+        );
+        let resolved_slack = slack(
+            &Design::default(),
+            &with_runbook(AlertStatus::Ok),
+            "https://x/a",
+        );
+
+        let slack_first = &firing_slack["attachments"][0]["fields"][0];
+        assert_eq!(slack_first["title"], "What to do");
+        assert_eq!(slack_first["short"], false);
+        let slack_steps = slack_first["value"].as_str().expect("a value");
+        assert!(
+            slack_steps.starts_with("Restart the pods."),
+            "{slack_steps}"
+        );
+        assert!(slack_steps.ends_with('…'), "{slack_steps}");
+        assert!(slack_steps.chars().count() <= 900);
+        let discord_first = &firing_discord["embeds"][0]["fields"][0];
+        assert_eq!(discord_first["name"], "What to do");
+        assert_eq!(discord_first["inline"], false);
+        let resolved = resolved_slack["attachments"][0]["fields"]
+            .as_array()
+            .expect("fields");
+        assert!(resolved.iter().all(|field| field["title"] != "What to do"));
     }
 
     fn slack_design() -> Design {

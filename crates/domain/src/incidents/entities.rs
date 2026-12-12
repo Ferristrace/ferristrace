@@ -197,6 +197,7 @@ pub struct AlertRef {
     pub id: RuleId,
     pub name: Box<str>,
     pub services: Vec<Box<str>>,
+    pub runbook: Option<Box<str>>,
 }
 
 impl AlertRef {
@@ -205,6 +206,10 @@ impl AlertRef {
             id: rule.id,
             name: rule.name.as_str().into(),
             services: rule.definition.signal().services(),
+            runbook: rule
+                .definition
+                .runbook()
+                .map(|runbook| runbook.as_str().into()),
         }
     }
 }

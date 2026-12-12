@@ -78,6 +78,9 @@ pub fn alert_text(dispatch: &Dispatch, link: &str) -> String {
         let _ = writeln!(text, "{key}: {value}");
     }
     let _ = writeln!(text, "At: {} ms since the epoch", dispatch.at_ms);
+    if let Some(runbook) = dispatch.runbook_to_follow() {
+        let _ = write!(text, "\nWhat to do:\n{runbook}\n");
+    }
     if let Some(context) = &dispatch.context {
         write_context(&mut text, context);
     }
@@ -157,6 +160,9 @@ pub fn page_text(dispatch: &PageDispatch, source: &str, ack: Option<&str>) -> St
             "Nobody acknowledged it in time, so it was escalated to you (step {}).\n",
             dispatch.step
         );
+    }
+    if let Some(runbook) = &dispatch.runbook {
+        let _ = write!(text, "What to do:\n{runbook}\n\n");
     }
     let _ = writeln!(text, "Paged at: {} ms since the epoch", dispatch.at_ms);
     let _ = writeln!(text, "Open it: {source}");
@@ -458,6 +464,7 @@ mod tests {
         use uuid::Uuid;
 
         let dispatch = Dispatch {
+            runbook: None,
             rule: RuleId::new(Uuid::from_u128(7)),
             name: "Checkout errors".into(),
             severity: AlertSeverity::Critical,
@@ -504,6 +511,7 @@ mod tests {
             count,
         };
         let mut dispatch = Dispatch {
+            runbook: None,
             rule: RuleId::new(Uuid::from_u128(7)),
             name: "Checkout errors".into(),
             severity: AlertSeverity::Critical,
@@ -547,6 +555,7 @@ mod tests {
         use uuid::Uuid;
 
         let dispatch = PageDispatch {
+            runbook: None,
             page: PageId::new(Uuid::from_u128(5)),
             org: TenantId::new(Uuid::from_u128(1)),
             source: PageSource::Incident(IncidentId::new(Uuid::from_u128(9))),
@@ -596,6 +605,7 @@ mod tests {
         use uuid::Uuid;
 
         let dispatch = PageDispatch {
+            runbook: None,
             page: PageId::new(Uuid::from_u128(5)),
             org: TenantId::new(Uuid::from_u128(1)),
             source: PageSource::Alert {
@@ -623,6 +633,61 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("in the app"), "{text}");
+    }
+
+    #[test]
+    fn an_alert_page_says_what_to_do_before_the_links() {
+        use ferristrace_domain::{EventId, PageDispatch, PageId, PageSource, RuleId, TenantId};
+        use uuid::Uuid;
+
+        let dispatch = PageDispatch {
+            page: PageId::new(Uuid::from_u128(5)),
+            org: TenantId::new(Uuid::from_u128(1)),
+            source: PageSource::Alert {
+                rule: RuleId::new(Uuid::from_u128(7)),
+                event: EventId::new(Uuid::from_u128(8)),
+            },
+            headline: "Checkout errors".into(),
+            step: 0,
+            at_ms: 1,
+            ack: None,
+            runbook: Some("Roll back checkout, see https://wiki.example.com/checkout".into()),
+        };
+
+        let text = super::page_text(&dispatch, &mailer().page_link(&dispatch), None);
+
+        let steps = text
+            .find("What to do:\nRoll back checkout, see https://wiki.example.com/checkout\n")
+            .expect("the runbook is in the page");
+        assert!(steps < text.find("Open it:").expect("the link"), "{text}");
+    }
+
+    #[test]
+    fn an_alert_message_says_what_to_do_unless_it_resolved() {
+        use ferristrace_domain::{AlertStatus, Dispatch, TenantId};
+        use uuid::Uuid;
+
+        let org = TenantId::new(Uuid::from_u128(1));
+        let firing = Dispatch {
+            runbook: Some("Restart the checkout pods".into()),
+            ..Dispatch::sample(org, AlertStatus::Firing)
+        };
+        let resolved = Dispatch {
+            from: AlertStatus::Firing,
+            ..Dispatch {
+                runbook: Some("Restart the checkout pods".into()),
+                ..Dispatch::sample(org, AlertStatus::Ok)
+            }
+        };
+
+        let firing_text = super::alert_text(&firing, "https://app.example.com/alerts");
+        let resolved_text = super::alert_text(&resolved, "https://app.example.com/alerts");
+
+        assert!(
+            firing_text.contains("What to do:\nRestart the checkout pods\n"),
+            "{firing_text}"
+        );
+        assert!(!resolved_text.contains("What to do"), "{resolved_text}");
     }
 
     #[test]

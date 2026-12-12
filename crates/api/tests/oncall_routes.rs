@@ -1126,6 +1126,7 @@ async fn spec_l2_5_a_firing_alert_pages_escalates_and_stops_once_acknowledged() 
             project: None,
             enabled: true,
             definition: ferristrace_domain::Definition::new(ferristrace_domain::DefinitionParts {
+                runbook: None,
                 signal: ferristrace_domain::Signal::Traces(ferristrace_domain::TraceSignal {
                     service: Some("checkout".into()),
                     operation: None,

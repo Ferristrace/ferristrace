@@ -446,6 +446,10 @@ impl Harness {
                 project: None,
                 enabled: true,
                 definition: Definition::new(DefinitionParts {
+                    runbook: Some(
+                        ferristrace_domain::Runbook::try_from("Roll back checkout")
+                            .expect("a runbook"),
+                    ),
                     signal: Signal::Traces(TraceSignal {
                         service: Some("checkout".into()),
                         operation: None,
@@ -771,7 +775,7 @@ async fn an_incident_declared_from_a_firing_alert_names_it() {
     assert_eq!(incident["severity"], "sev2");
     assert_eq!(
         incident["alert"],
-        json!({"id": firing.to_string(), "name": "Checkout errors"})
+        json!({"id": firing.to_string(), "name": "Checkout errors", "runbook": "Roll back checkout"})
     );
     assert_eq!(
         read["timeline"][0]["detail"]["alert"],

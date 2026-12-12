@@ -20,6 +20,7 @@ pub const MIN_WINDOW_SECS: u64 = 60;
 pub const MAX_WINDOW_SECS: u64 = 86_400;
 pub const MAX_PENDING_SECS: u64 = 3_600;
 pub const MAX_RULE_NAME_BYTES: usize = 128;
+pub const MAX_RUNBOOK_BYTES: usize = 4_000;
 pub const MAX_CHANNEL_NAME_BYTES: usize = 64;
 pub const MAX_ADDRESSES: usize = 20;
 pub const MAX_URL_BYTES: usize = 2048;
@@ -524,6 +525,7 @@ pub struct DefinitionParts {
     pub channels: Vec<ChannelId>,
     pub page: Option<ScheduleId>,
     pub mentions: Mentions,
+    pub runbook: Option<Runbook>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -586,6 +588,10 @@ impl Definition {
 
     pub fn channels(&self) -> &[ChannelId] {
         &self.0.channels
+    }
+
+    pub fn runbook(&self) -> Option<&Runbook> {
+        self.0.runbook.as_ref()
     }
 
     pub fn mentions(&self) -> &Mentions {
@@ -860,5 +866,24 @@ impl Destination {
             Self::Email(list) => list.target(),
             Self::Webhook(url) | Self::Chat(_, url, _) => url.as_str().to_owned(),
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Runbook(Box<str>);
+
+impl Runbook {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<&str> for Runbook {
+    type Error = BadRule;
+
+    fn try_from(written: &str) -> Result<Self, BadRule> {
+        bounded(written, MAX_RUNBOOK_BYTES)
+            .map(Self)
+            .map_err(|max| BadRule::Runbook { max })
     }
 }

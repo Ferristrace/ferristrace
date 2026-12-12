@@ -1,5 +1,6 @@
 import {
   PENDING_MAX_S,
+  RUNBOOK_MAX_BYTES,
   WINDOW_MAX_S,
   WINDOW_MIN_S,
   type LlmFilter,
@@ -49,6 +50,7 @@ export type Form = {
   page: string
   mentionRoles: string
   mentionUsers: string
+  runbook: string
   enabled: boolean
 }
 
@@ -84,6 +86,7 @@ export const BLANK: Form = {
   page: '',
   mentionRoles: '',
   mentionUsers: '',
+  runbook: '',
   enabled: true,
 }
 
@@ -128,6 +131,7 @@ export function formOf(rule: Rule): Form {
     page: rule.page?.schedule ?? '',
     mentionRoles: rule.mentions?.roles.join(', ') ?? '',
     mentionUsers: rule.mentions?.users.join(', ') ?? '',
+    runbook: rule.runbook ?? '',
     enabled: rule.enabled,
   }
   const signal = rule.signal
@@ -227,6 +231,8 @@ export function definitionFrom(form: Form): { definition: RuleDefinition } | { p
   if (!Number.isFinite(pending) || pending < 0 || pending > PENDING_MAX_S) return { problem: 'The pending duration runs from 0 to 60 minutes' }
   const signal = signalOf(form)
   if (typeof signal === 'string') return { problem: signal }
+  const runbook = form.runbook.trim()
+  if (new TextEncoder().encode(runbook).length > RUNBOOK_MAX_BYTES) return { problem: `The runbook holds at most ${RUNBOOK_MAX_BYTES} bytes` }
   return {
     definition: {
       name: form.name.trim(),
@@ -241,6 +247,7 @@ export function definitionFrom(form: Form): { definition: RuleDefinition } | { p
       channels: form.channels,
       page: form.page ? { schedule: form.page } : null,
       mentions: { roles: ids(form.mentionRoles), users: ids(form.mentionUsers) },
+      runbook: runbook === '' ? null : runbook,
     },
   }
 }

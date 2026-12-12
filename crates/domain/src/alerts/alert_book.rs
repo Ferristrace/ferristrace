@@ -402,6 +402,10 @@ where
             at_ms: now.get() * MILLIS_PER_SECOND,
             context: None,
             mentions: rule.definition.mentions().clone(),
+            runbook: rule
+                .definition
+                .runbook()
+                .map(|runbook| runbook.as_str().into()),
         };
         let mut deliveries = Vec::new();
         for channel in rule.definition.channels() {
@@ -539,6 +543,7 @@ fn merged(held: &Rule, patch: RulePatch) -> Result<Rule, AlertError> {
         channels: patch.channels.unwrap_or_else(|| base.channels.clone()),
         page: patch.page.unwrap_or(base.page),
         mentions: patch.mentions.unwrap_or_else(|| base.mentions.clone()),
+        runbook: patch.runbook.unwrap_or_else(|| base.runbook.clone()),
     };
     Ok(Rule {
         id: held.id,

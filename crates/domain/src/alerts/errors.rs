@@ -21,6 +21,8 @@ pub enum BadRule {
     BlankKey,
     #[error("a metric rule groups and filters by at most {max} attribute keys")]
     GroupBy { max: usize },
+    #[error("a runbook is not blank and holds at most {max} bytes")]
+    Runbook { max: usize },
     #[error("an llm filter value cannot be blank")]
     LlmFilter,
     #[error("a silence rule names the service it watches")]

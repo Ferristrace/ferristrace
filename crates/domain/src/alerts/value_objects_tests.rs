@@ -5,8 +5,9 @@ use uuid::Uuid;
 use super::errors::{BadChannel, BadRule};
 use super::value_objects::{
     AlertSeverity, AlertStatus, ChannelId, ChannelKind, Comparison, Condition, Definition,
-    DefinitionParts, Destination, EmailList, ExceptionSignal, Labels, MetricSignal, NoDataPolicy,
-    RuleName, Signal, SilenceSignal, TraceMeasure, TraceSignal, WebhookSecret, WebhookUrl,
+    DefinitionParts, Destination, EmailList, ExceptionSignal, Labels, MAX_RUNBOOK_BYTES,
+    MetricSignal, NoDataPolicy, RuleName, Runbook, Signal, SilenceSignal, TraceMeasure,
+    TraceSignal, WebhookSecret, WebhookUrl,
 };
 use crate::metrics::Aggregation;
 
@@ -22,6 +23,7 @@ fn traces(service: Option<&str>, operation: Option<&str>) -> Signal {
 
 fn parts(signal: Signal, window_secs: u64, pending_secs: u64) -> DefinitionParts {
     DefinitionParts {
+        runbook: None,
         signal,
         condition: Condition::new(Comparison::Above, 5.0).expect("a threshold"),
         window_secs,
@@ -342,4 +344,26 @@ fn a_key_expiry_signal_is_told_by_its_kind_and_names_no_service_and_never_groups
 #[test]
 fn a_key_expiry_rule_is_valid() {
     assert!(Definition::new(parts(Signal::KeyExpiry, 300, 0)).is_ok());
+}
+
+#[test]
+fn a_runbook_is_trimmed_never_blank_and_at_most_four_thousand_bytes() {
+    let refused = Err(BadRule::Runbook {
+        max: MAX_RUNBOOK_BYTES,
+    });
+
+    assert_eq!(
+        Runbook::try_from("  https://wiki.example.com/checkout  ")
+            .map(|kept| kept.as_str().to_owned()),
+        Ok("https://wiki.example.com/checkout".to_owned())
+    );
+    assert_eq!(Runbook::try_from(" \n ").map(|_| ()), refused);
+    assert_eq!(
+        Runbook::try_from("a".repeat(MAX_RUNBOOK_BYTES).as_str()).map(|_| ()),
+        Ok(())
+    );
+    assert_eq!(
+        Runbook::try_from("a".repeat(MAX_RUNBOOK_BYTES + 1).as_str()).map(|_| ()),
+        refused
+    );
 }

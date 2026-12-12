@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardKind, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
-import { Field, Input, NativeSelect } from '@/components/ui/input'
+import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { Alert } from '@/components/ui/misc'
 import { MetricChart } from '@/components/ft/MetricChart'
@@ -16,6 +16,7 @@ import {
   LOG_SEVERITIES,
   NO_DATA,
   OPS,
+  RUNBOOK_MAX_BYTES,
   SEVERITIES,
   TRACE_MEASURES,
   useChannels,
@@ -286,6 +287,10 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
             </div>
             <span className="text-caption text-muted-foreground">Pinged when the rule starts firing, in every Slack and Discord channel it uses (each keeps the ids of its own service), on top of the pings set on the channel itself. Never @everyone.</span>
           </fieldset>
+
+          <Field label="Runbook" htmlFor="ar-rb" hint={`What to do when it fires, in Markdown or as a link. Sent with every notification except the resolution, and shown on the incident it opens. At most ${RUNBOOK_MAX_BYTES} bytes.`}>
+            <Textarea id="ar-rb" rows={5} value={form.runbook} onChange={(e) => set({ runbook: e.target.value })} placeholder={'1. Check the checkout dashboard.\n2. Roll back the last deploy.\nhttps://wiki.example.com/runbooks/checkout'} className="font-mono text-[12.5px]" />
+          </Field>
 
           <Card>
             <CardHeader className="flex-wrap">

@@ -86,6 +86,7 @@ async fn quota_rule(ledger: &AlertLedger, comparison: Comparison, threshold: f64
                 no_data: NoDataPolicy::Ok,
                 channels: Vec::new(),
                 page: None,
+                runbook: None,
                 mentions: ferristrace_domain::Mentions::default(),
             })
             .expect("a definition"),

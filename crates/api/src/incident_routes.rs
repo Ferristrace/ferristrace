@@ -85,6 +85,7 @@ impl PersonBody {
 struct AlertBody {
     id: Uuid,
     name: String,
+    runbook: Option<String>,
 }
 
 impl From<&AlertRef> for AlertBody {
@@ -92,6 +93,7 @@ impl From<&AlertRef> for AlertBody {
         Self {
             id: alert.id.as_uuid(),
             name: alert.name.to_string(),
+            runbook: alert.runbook.as_deref().map(str::to_owned),
         }
     }
 }

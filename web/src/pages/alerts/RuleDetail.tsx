@@ -18,7 +18,7 @@ import { sorted, toggled, type Sorting } from '@/lib/sorting'
 import { Link, useNavigate } from '@/lib/router'
 import { labelOf } from '@/components/ft/MetricChart'
 import { eventValue, seriesValue, type EventKey, type SeriesKey } from '../alerting/sorting'
-import { AlertContext, StateBadge } from './bits'
+import { AlertContext, Runbook, StateBadge } from './bits'
 
 const SHOWN = 100
 
@@ -144,6 +144,12 @@ export function RuleDetail({ rule, project, mayChange, onEdit, onClose }: { rule
                 : <><dt className="text-muted-foreground">Window</dt><dd className="m-0 font-mono">{duration(rule.window_s)}, pending {duration(rule.pending_s)}, no data: {rule.no_data}</dd></>}
               <dt className="text-muted-foreground">Notifies</dt><dd className="m-0">{named.length ? named.join(', ') : 'nobody'}</dd>
             </dl>
+            {rule.runbook ? (
+              <Card>
+                <CardHeader><CardTitle>Runbook</CardTitle><CardKind>What to do</CardKind></CardHeader>
+                <div className="px-3 pb-3"><Runbook source={rule.runbook} /></div>
+              </Card>
+            ) : null}
             {state.series.length > 1 ? (
               <Card className="overflow-x-auto">
                 <Table aria-label="State per series">

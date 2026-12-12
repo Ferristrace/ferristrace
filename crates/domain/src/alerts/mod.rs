@@ -53,7 +53,8 @@ pub use value_objects::{
     AlertSeverity, AlertStatus, ChannelId, ChannelKind, ChannelName, Chat, Comparison, Condition,
     Definition, DefinitionParts, DeliveryStatus, Destination, Duty, EmailList, EventId,
     ExceptionSignal, HISTORY_DAYS, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal,
-    MAX_ADDRESSES, MAX_CHANNEL_NAME_BYTES, MAX_PENDING_SECS, MAX_RULE_NAME_BYTES, MAX_WINDOW_SECS,
-    MIN_WINDOW_SECS, MetricSignal, NoDataPolicy, NotificationId, RuleId, RuleName, Signal,
-    SilenceSignal, TraceMeasure, TraceSignal, WEBHOOK_SECRET_BYTES, WebhookSecret, WebhookUrl,
+    MAX_ADDRESSES, MAX_CHANNEL_NAME_BYTES, MAX_PENDING_SECS, MAX_RULE_NAME_BYTES,
+    MAX_RUNBOOK_BYTES, MAX_WINDOW_SECS, MIN_WINDOW_SECS, MetricSignal, NoDataPolicy,
+    NotificationId, RuleId, RuleName, Runbook, Signal, SilenceSignal, TraceMeasure, TraceSignal,
+    WEBHOOK_SECRET_BYTES, WebhookSecret, WebhookUrl,
 };

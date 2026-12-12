@@ -175,6 +175,7 @@ async fn rule(ledger: &AlertLedger, signal: LlmSignal, threshold: f64, no_data: 
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: Signal::Llm(signal),
                 condition: Condition::new(Comparison::Above, threshold).expect("a threshold"),
                 window_secs: 3_600,

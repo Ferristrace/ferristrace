@@ -219,6 +219,7 @@ pub struct PageDispatch {
     pub step: u32,
     pub at_ms: u64,
     pub ack: Option<Box<str>>,
+    pub runbook: Option<Box<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
