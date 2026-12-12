@@ -799,17 +799,24 @@ async fn a_failing_mail_relay_does_not_stop_the_push_and_the_reverse() {
 }
 
 #[tokio::test]
-async fn the_push_carries_no_ack_token_while_the_mail_still_does() {
+async fn the_push_carries_an_ack_token_for_its_recipient_like_the_mail() {
     let world = World::new();
     a_device(&world, person(ME), "phone").await;
     raised_for_me(&world).await;
 
     world.page_tick(0).await;
 
+    let page = world.oncall.pages()[0].id;
     let (_, pushed) = world.beeper.beeped().remove(0);
-    assert_eq!(pushed.ack, None);
     let (_, mailed) = world.mail.paged().remove(0);
-    assert!(mailed.ack.is_some());
+    for token in [pushed.ack, mailed.ack] {
+        let claim = world
+            .key
+            .open(&token.expect("a token"), at(60))
+            .expect("it opens");
+        assert_eq!(claim.account, person(ME));
+        assert_eq!(claim.page, page);
+    }
 }
 
 #[tokio::test]

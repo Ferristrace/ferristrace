@@ -88,18 +88,23 @@ function safePath(path) {
   return path
 }
 
+const ICON = '/icon-192.png'
+const ACK = 'ack'
+
 self.addEventListener('push', (event) => {
   if (!event.data) return
-  const { title, body, path, tag } = event.data.json()
+  const { title, body, path, tag, ack } = event.data.json()
+  const token = typeof ack === 'string' && ack !== '' ? ack : null
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
       tag,
       renotify: true,
       requireInteraction: true,
-      icon: '/icon-192.png',
-      badge: '/icon-192.png',
-      data: { path: safePath(path) },
+      icon: ICON,
+      badge: ICON,
+      actions: token ? [{ action: ACK, title: 'Acknowledge' }] : [],
+      data: { path: safePath(path), ack: token },
     }),
   )
 })
@@ -114,7 +119,36 @@ async function show(path) {
   return self.clients.openWindow(path)
 }
 
+async function acknowledged(token) {
+  try {
+    const response = await fetch('/api/pages/ack', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ token }),
+      credentials: 'omit',
+    })
+    return response.ok
+  } catch {
+    return false
+  }
+}
+
+async function acknowledge(notification) {
+  const { path, ack } = notification.data ?? {}
+  const done = await acknowledged(ack)
+  return self.registration.showNotification(notification.title, {
+    body: done ? 'Acknowledged.' : 'Could not acknowledge. Tap to open.',
+    tag: notification.tag,
+    silent: true,
+    requireInteraction: !done,
+    icon: ICON,
+    badge: ICON,
+    data: { path: safePath(path), ack: null },
+  })
+}
+
 self.addEventListener('notificationclick', (event) => {
   event.notification.close()
-  event.waitUntil(show(safePath(event.notification.data?.path)))
+  if (event.action === ACK && event.notification.data?.ack) event.waitUntil(acknowledge(event.notification))
+  else event.waitUntil(show(safePath(event.notification.data?.path)))
 })

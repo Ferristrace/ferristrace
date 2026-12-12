@@ -33,11 +33,11 @@ receives a Web Push notification that opens the incident (or the alert rule).
 - An account keeps at most `MAX_DEVICES` (10); the oldest goes first. [test: postgres]
 - Email delivery of pages is unchanged. [test: existing paging tests stay green]
 - A failing mail relay does not stop push, and the reverse. [test: domain]
-- The push payload carries no ack token and stays under 3 KB. [test: infra]
+- The push payload stays under 3 KB. It carries the ack token since #460 (see `docs/specs/push-ack.md`). [test: infra]
 
 ## Out of scope
 
-- An "Acknowledge" button inside the notification.
+- An "Acknowledge" button inside the notification (done in #460, `docs/specs/push-ack.md`).
 - Push for anything other than pages (alerts to channels, inbox items).
 - VAPID key rotation and a device list UI.
 - A native mobile app.
@@ -139,7 +139,7 @@ ADR 0042: a page reaches the phone through Web Push, as a second outbox channel.
 | 11 | `PUT` with http, a non-allowlisted host, or bad keys → 400, nothing stored | api |
 | 12 | `GET /auth/me/push` without config → `public_key: null` | api |
 | 13 | Adapter request decrypts with the device keys to the payload; TTL, Urgency, VAPID JWT (`aud` = endpoint origin) verify | infra |
-| 14 | Payload has no ack token, title cut at 200 chars, under 3 KB | infra |
+| 14 | Payload carries the ack token (#460), title cut at 200 chars, under 3 KB | infra |
 | 15 | Preferences card shows each state and enable/disable call the API | web |
 | 16 | Notification click opens `/incidents/<id>` | manual, on a phone |
 
