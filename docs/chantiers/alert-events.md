@@ -39,6 +39,35 @@ Acceptance:
 | WS2 tests and fakes | Sonnet | domain `value_objects_tests.rs`, postgres codec tests, `crates/api/tests/*.rs` fakes, `crates/api/tests/alert_routes.rs` | done |
 | WS3 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | done |
 
+## PR 2: a new exception group
+
+Contracts (frozen):
+- `ExceptionSignal { service: Option<Box<str>> }`, `Signal::Exceptions`, kind `"exceptions"`. No service watches every service.
+- Port `NewIssues::first_seen(tenant, project, service, window) -> Result<Vec<Counted>, StoreError>` in `domain::issue::ports`: the exception groups whose first sighting ever falls in `[window.start, window.end)`. The issue store implements it (`Stack::IssueStore: NewIssues`).
+- The probe observes one unlabelled value, the number of such groups. The culprits of a firing rule are up to five of them, labelled `<service> <exception type>` with the message as value.
+- Stored and sent as `{"kind":"exceptions","service":null}` or with a service name.
+
+`first_seen` must not scan the history of `span_events` every minute. A ClickHouse migration adds `exception_groups`, one row per `(tenant_id, project_id, fingerprint)`, an `AggregatingMergeTree` keeping `min(time)` as `first_seen` and the last service, type and message, fed by a materialized view on `span_events` where `name = 'exception'`, and filled once from the `span_events` already stored. The query reads `exception_groups`, groups by `(project_id, fingerprint)` and keeps the groups whose `min(first_seen)` lies in the window. A group keeps its first sighting after its events expire, so an old exception coming back is not new.
+
+Web: a sixth signal, "New exception", with an optional service ("Any service"). Picking it sets `>` `0` over 5 min; the unit reads "groups". The summary reads `new exception groups > 0 over 5 min` (with `in checkout` when a service is set).
+
+Acceptance:
+1. A group seen for the first time in the window counts; one first seen before the window does not, even if it occurs again inside it.
+2. Another tenant's, project's or service's groups do not count.
+3. Groups stored before the migration are not new.
+4. A stored exceptions rule reads back unchanged; the API accepts it with and without a service.
+5. A firing rule's culprits name the new groups.
+
+## Workstreams, PR 2
+
+One agent compiles at a time.
+
+| WS | Owner | Files | State |
+|---|---|---|---|
+| WS0 contracts | Opus | domain alerts and issue ports, application stack and probe arms, postgres codec arm, api body arm, `Inert` | done |
+| WS1 ClickHouse and tests | Sonnet | `crates/clickhouse/` (migration, `first_seen`), test fakes, domain, codec, api and application tests | |
+| WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | |
+
 ## Decisions
 
 - Each event is a `Signal` kind rather than a separate notifier, so routing, paging, silencing and history come for free (ADR 0043).

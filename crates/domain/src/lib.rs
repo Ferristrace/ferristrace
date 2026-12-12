@@ -50,14 +50,14 @@ pub use alerts::{
     BadRule, Channel, ChannelBook, ChannelChange, ChannelId, ChannelKind, ChannelName, ChannelView,
     Chat, Claimed, Colors, Comparison, Condition, Courier, CulpritPod, CulpritReader, Culprits,
     CustomField, Definition, DefinitionParts, Delivery, DeliveryError, DeliveryStatus, Design,
-    Destination, Dispatch, Drained, Duty, EmailList, Evaluator, EventId, Fact, HISTORY_DAYS,
-    IssuedChannel, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, MAX_CULPRIT_FACETS,
-    MAX_CULPRIT_LABELS, MAX_CULPRIT_PODS, MAX_CUSTOM_FIELDS, MAX_PINGS, Mentions, MetricSignal,
-    NoDataPolicy, Notification, NotificationId, Observation, Overall, PREVIEW_POINTS, Preview,
-    ProbeError, RETRY_AFTER_SECS, Rule, RuleDraft, RuleId, RuleName, RulePatch, RuleState,
-    SeriesState, ServicePulse, Settlement, Shown, Signal, SignalProbe, SilenceSignal, TICK_SECS,
-    Template, Tick, TraceMeasure, TraceSignal, Transition, Watched, WebhookSecret, WebhookSender,
-    WebhookUrl, colour, next_state, snowflake, thumbnail,
+    Destination, Dispatch, Drained, Duty, EmailList, Evaluator, EventId, ExceptionSignal, Fact,
+    HISTORY_DAYS, IssuedChannel, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal,
+    MAX_CULPRIT_FACETS, MAX_CULPRIT_LABELS, MAX_CULPRIT_PODS, MAX_CUSTOM_FIELDS, MAX_PINGS,
+    Mentions, MetricSignal, NoDataPolicy, Notification, NotificationId, Observation, Overall,
+    PREVIEW_POINTS, Preview, ProbeError, RETRY_AFTER_SECS, Rule, RuleDraft, RuleId, RuleName,
+    RulePatch, RuleState, SeriesState, ServicePulse, Settlement, Shown, Signal, SignalProbe,
+    SilenceSignal, TICK_SECS, Template, Tick, TraceMeasure, TraceSignal, Transition, Watched,
+    WebhookSecret, WebhookSender, WebhookUrl, colour, next_state, snowflake, thumbnail,
 };
 pub use audit::{
     Action, Actor, AuditEntry, AuditError, AuditFilter, AuditLog, AuditPage, AuditTrail, Cursor,
@@ -118,8 +118,8 @@ pub use infrastructure::{
 };
 pub use issue::{
     BadFingerprint, Counted, Decision, EXCEPTION_EVENT, Fingerprint, Issue, IssueDecisions,
-    IssueError, IssueFilter, IssueReader, Issues, Occurrence, PRINT_BYTES, Recorded, Status,
-    fingerprint, normalise,
+    IssueError, IssueFilter, IssueReader, Issues, NewIssues, Occurrence, PRINT_BYTES, Recorded,
+    Status, fingerprint, normalise,
 };
 pub use llm::{
     BadCallQuery, BadPrice, BadSpendQuery, BucketTotals, Call, CallCursor, CallPage, CallQuery,

@@ -383,6 +383,11 @@ pub struct LlmSignal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExceptionSignal {
+    pub service: Option<Box<str>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SilenceSignal {
     pub service: Box<str>,
 }
@@ -394,6 +399,7 @@ pub enum Signal {
     Metrics(MetricSignal),
     Llm(LlmSignal),
     Silence(SilenceSignal),
+    Exceptions(ExceptionSignal),
 }
 
 impl Signal {
@@ -404,6 +410,7 @@ impl Signal {
             Self::Metrics(_) => "metrics",
             Self::Llm(_) => "llm",
             Self::Silence(_) => "silence",
+            Self::Exceptions(_) => "exceptions",
         }
     }
 
@@ -419,6 +426,7 @@ impl Signal {
                 .collect(),
             Self::Llm(_) => Vec::new(),
             Self::Silence(silence) => vec![silence.service.clone()],
+            Self::Exceptions(exceptions) => exceptions.service.iter().cloned().collect(),
         }
     }
 
@@ -426,7 +434,7 @@ impl Signal {
         match self {
             Self::Metrics(metric) => !metric.group_by.is_empty(),
             Self::Llm(llm) => llm.group_by != LlmGroup::None,
-            Self::Traces(_) | Self::Logs(_) | Self::Silence(_) => false,
+            Self::Traces(_) | Self::Logs(_) | Self::Silence(_) | Self::Exceptions(_) => false,
         }
     }
 
@@ -489,6 +497,7 @@ impl Signal {
                 }
                 Ok(())
             }
+            Self::Exceptions(_) => Ok(()),
         }
     }
 }

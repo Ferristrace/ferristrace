@@ -3,13 +3,13 @@ use std::collections::BTreeMap;
 
 use ferristrace_domain::{
     Aggregation, AlertBook, AlertError, AlertEvent, AlertStatus, Buckets, ChannelBook,
-    ChannelChange, ChannelId, ChannelName, ChannelView, Chat, Clock, Courier, CulpritReader,
-    Culprits, Definition, Delivery, Design, Destination, Drained, Evaluator, Followers,
-    IssuedChannel, Labels, LlmReader, LlmSignal, LogQuery, LogReader, LogSignal, MetricQuery,
-    MetricReader, MetricSignal, ModelPrices, Observation, Paging, Preview, PriceBook, ProbeError,
-    ProjectId, Reader, Readers, RuleDraft, RuleId, RulePatch, ServiceFilter, ServicePulse,
-    SessionToken, Signal, SignalProbe, SpanReader, Spend, TenantId, Tick, TraceMeasure,
-    TraceSignal, Watched, Whoami, Window,
+    ChannelChange, ChannelId, ChannelName, ChannelView, Chat, Clock, Counted, Courier,
+    CulpritReader, Culprits, Definition, Delivery, Design, Destination, Drained, Evaluator,
+    Followers, IssuedChannel, Labels, LlmReader, LlmSignal, LogQuery, LogReader, LogSignal,
+    MetricQuery, MetricReader, MetricSignal, ModelPrices, NewIssues, Observation, Paging, Preview,
+    PriceBook, ProbeError, ProjectId, Reader, Readers, RuleDraft, RuleId, RulePatch, ServiceFilter,
+    ServicePulse, SessionToken, Signal, SignalProbe, SpanReader, Spend, TenantId, Tick,
+    TraceMeasure, TraceSignal, Watched, Whoami, Window,
 };
 
 use crate::registry::AlertRepos;
@@ -50,7 +50,7 @@ where
     R: SpanReader + CulpritReader + ServicePulse + Sync,
     L: LogReader + CulpritReader + Sync,
     M: MetricReader + Sync,
-    I: LlmReader + Sync,
+    I: LlmReader + NewIssues + Sync,
     P: ModelPrices + Sync,
 {
     async fn observe(
@@ -84,6 +84,13 @@ where
                 let heard = reader.heard(org, project, &silence.service, window).await?;
                 Ok(vec![unlabelled(Some(heard as f64))])
             }
+            Signal::Exceptions(exceptions) => {
+                let reader = self.llm.ok_or(ProbeError::Unavailable)?;
+                let fresh = reader
+                    .first_seen(org, project, exceptions.service.as_deref(), window)
+                    .await?;
+                Ok(vec![unlabelled(Some(fresh.len() as f64))])
+            }
         }
     }
 
@@ -104,9 +111,30 @@ where
                 let reader = self.logs.ok_or(ProbeError::Unavailable)?;
                 reader.culprits(org, project, signal, window).await?
             }
+            Signal::Exceptions(exceptions) => {
+                let reader = self.llm.ok_or(ProbeError::Unavailable)?;
+                let fresh = reader
+                    .first_seen(org, project, exceptions.service.as_deref(), window)
+                    .await?;
+                Culprits::of_labels(&groups_of(&fresh))
+            }
             Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) => Culprits::of_labels(labels),
         })
     }
+}
+
+fn groups_of(fresh: &[Counted]) -> Labels {
+    Labels::new(
+        fresh
+            .iter()
+            .map(|group| {
+                (
+                    format!("{} {}", group.service, group.exception_type).into(),
+                    group.message.clone(),
+                )
+            })
+            .collect(),
+    )
 }
 
 fn unlabelled(value: Option<f64>) -> Observation {

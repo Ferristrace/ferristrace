@@ -11,10 +11,10 @@ use ferristrace_application::registry::AlertRepos;
 use ferristrace_domain::{
     Aggregation, AlertError, AlertEvent, AlertSeverity, AlertStatus, BadChannel, BadDesign,
     BadRule, ChannelChange, ChannelId, ChannelKind, ChannelName, ChannelView, Chat, Comparison,
-    Condition, Definition, DefinitionParts, Delivery, Destination, IssuedChannel, Labels, LlmGroup,
-    LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy, Preview, ProjectId,
-    RuleDraft, RuleId, RuleName, RulePatch, ScheduleId, SeriesState, Severity, Signal,
-    SilenceSignal, TenantId, TraceMeasure, TraceSignal, Watched,
+    Condition, Definition, DefinitionParts, Delivery, Destination, ExceptionSignal, IssuedChannel,
+    Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy,
+    Preview, ProjectId, RuleDraft, RuleId, RuleName, RulePatch, ScheduleId, SeriesState, Severity,
+    Signal, SilenceSignal, TenantId, TraceMeasure, TraceSignal, Watched,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
@@ -104,6 +104,10 @@ enum SignalBody {
     Silence {
         service: String,
     },
+    Exceptions {
+        #[serde(default)]
+        service: Option<String>,
+    },
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -180,6 +184,9 @@ impl SignalBody {
             },
             Signal::Silence(silence) => Self::Silence {
                 service: silence.service.to_string(),
+            },
+            Signal::Exceptions(exceptions) => Self::Exceptions {
+                service: exceptions.service.as_deref().map(ToOwned::to_owned),
             },
         }
     }
@@ -270,6 +277,9 @@ impl SignalBody {
             })),
             Self::Silence { service } => Ok(Signal::Silence(SilenceSignal {
                 service: service.trim().into(),
+            })),
+            Self::Exceptions { service } => Ok(Signal::Exceptions(ExceptionSignal {
+                service: given(service),
             })),
         }
     }
