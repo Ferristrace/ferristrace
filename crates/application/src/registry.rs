@@ -3,11 +3,11 @@ use core::future::Future;
 use ferristrace_domain::{
     AccountDirectory, Accounts, Agents as AgentBook, AlertChannels, AlertDuty, AlertEvents,
     AlertOutbox, AlertRules, AlertStates, ApiKeys, AuditTrail, BillingAccounts, ControlPlane,
-    DashboardStore, DeployMarks, Devices, ExplorerViews, ExportSource, InboxStore,
-    IncidentAttachments, IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, Memberships,
-    ModelPrices as ModelPriceBook, NotificationSettings, Orgs, Pages, Postmortems, Projects, Roll,
-    Schedules, SessionStore, SessionSwitch, Squads, StatusOutbox, StatusPages, StatusSubscribers,
-    UsageHistory,
+    DashboardStore, DeployMarks, Devices, DigestBook, ExplorerViews, ExportSource, InboxStore,
+    IncidentAttachments, IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, KeyExpiries,
+    Memberships, ModelPrices as ModelPriceBook, NotificationSettings, Orgs, Pages, Postmortems,
+    Projects, Roll, Schedules, SessionStore, SessionSwitch, Squads, StatusOutbox, StatusPages,
+    StatusSubscribers, UsageHistory,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -276,6 +276,20 @@ impl<R> InboxRepos for R where
 {
 }
 
+pub trait DigestRepos:
+    RepoFor<domain::Inbox, Repo: DigestBook>
+    + RepoFor<domain::AlertDuty, Repo: AlertDuty>
+    + RepoFor<domain::UsageHistory, Repo: UsageHistory>
+{
+}
+
+impl<R> DigestRepos for R where
+    R: RepoFor<domain::Inbox, Repo: DigestBook>
+        + RepoFor<domain::AlertDuty, Repo: AlertDuty>
+        + RepoFor<domain::UsageHistory, Repo: UsageHistory>
+{
+}
+
 pub trait SwitchRepos: StandingRepos + RepoFor<domain::Sessions, Repo: SessionSwitch> {}
 
 impl<R> SwitchRepos for R where R: StandingRepos + RepoFor<domain::Sessions, Repo: SessionSwitch> {}
@@ -352,6 +366,7 @@ pub trait AlertRepos:
     + WatchRepos
     + RepoFor<domain::Projects, Repo: Projects>
     + RepoFor<domain::ModelPrices, Repo: ModelPriceBook>
+    + RepoFor<domain::ApiKeys, Repo: KeyExpiries>
 {
 }
 
@@ -361,6 +376,7 @@ impl<R> AlertRepos for R where
         + WatchRepos
         + RepoFor<domain::Projects, Repo: Projects>
         + RepoFor<domain::ModelPrices, Repo: ModelPriceBook>
+        + RepoFor<domain::ApiKeys, Repo: KeyExpiries>
 {
 }
 

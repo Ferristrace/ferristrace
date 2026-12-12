@@ -1,5 +1,6 @@
 import {
   PENDING_MAX_S,
+  RUNBOOK_MAX_BYTES,
   WINDOW_MAX_S,
   WINDOW_MIN_S,
   type LlmFilter,
@@ -49,6 +50,7 @@ export type Form = {
   page: string
   mentionRoles: string
   mentionUsers: string
+  runbook: string
   enabled: boolean
 }
 
@@ -84,6 +86,7 @@ export const BLANK: Form = {
   page: '',
   mentionRoles: '',
   mentionUsers: '',
+  runbook: '',
   enabled: true,
 }
 
@@ -93,7 +96,22 @@ const list = (text: string) => text.split(/[,\n]/).map((part) => part.trim()).fi
 
 export const SILENCE_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'windowMin'> = { op: '<', threshold: '1', windowMin: '10' }
 
-export const kindChange = (kind: SignalKind): Partial<Form> => (kind === 'silence' ? { kind, ...SILENCE_DEFAULTS } : { kind })
+export const EXCEPTIONS_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'windowMin'> = { op: '>', threshold: '0', windowMin: '5' }
+
+export const QUOTA_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'project'> = { op: '>=', threshold: '80', project: '' }
+
+export const KEY_EXPIRY_DEFAULTS: Pick<Form, 'op' | 'threshold'> = { op: '<=', threshold: '7' }
+
+export const kindChange = (kind: SignalKind): Partial<Form> =>
+  kind === 'silence'
+    ? { kind, ...SILENCE_DEFAULTS }
+    : kind === 'exceptions'
+      ? { kind, ...EXCEPTIONS_DEFAULTS }
+      : kind === 'quota'
+        ? { kind, ...QUOTA_DEFAULTS }
+        : kind === 'key_expiry'
+          ? { kind, ...KEY_EXPIRY_DEFAULTS }
+          : { kind }
 
 const minutes = (seconds: number) => String(seconds / 60)
 
@@ -113,6 +131,7 @@ export function formOf(rule: Rule): Form {
     page: rule.page?.schedule ?? '',
     mentionRoles: rule.mentions?.roles.join(', ') ?? '',
     mentionUsers: rule.mentions?.users.join(', ') ?? '',
+    runbook: rule.runbook ?? '',
     enabled: rule.enabled,
   }
   const signal = rule.signal
@@ -123,6 +142,8 @@ export function formOf(rule: Rule): Form {
     return { ...base, logServices: signal.services.join(', '), logSeverities: signal.severities, logText: signal.q ?? '', logAttrs: signal.attrs.join(', ') }
   }
   if (signal.kind === 'silence') return { ...base, service: signal.service }
+  if (signal.kind === 'exceptions') return { ...base, service: signal.service ?? '' }
+  if (signal.kind === 'quota' || signal.kind === 'key_expiry') return base
   if (signal.kind === 'llm') {
     return {
       ...base,
@@ -183,6 +204,9 @@ function signalOf(form: Form): RuleSignal | string {
     if (!form.service.trim()) return 'Choose a service'
     return { kind: 'silence', service: form.service.trim() }
   }
+  if (form.kind === 'exceptions') return { kind: 'exceptions', service: form.service.trim() || null }
+  if (form.kind === 'quota') return { kind: 'quota' }
+  if (form.kind === 'key_expiry') return { kind: 'key_expiry' }
   if (form.kind === 'llm') {
     const filter: LlmFilter = {}
     if (form.llmFeature.trim()) filter.feature = form.llmFeature.trim()
@@ -207,10 +231,12 @@ export function definitionFrom(form: Form): { definition: RuleDefinition } | { p
   if (!Number.isFinite(pending) || pending < 0 || pending > PENDING_MAX_S) return { problem: 'The pending duration runs from 0 to 60 minutes' }
   const signal = signalOf(form)
   if (typeof signal === 'string') return { problem: signal }
+  const runbook = form.runbook.trim()
+  if (new TextEncoder().encode(runbook).length > RUNBOOK_MAX_BYTES) return { problem: `The runbook holds at most ${RUNBOOK_MAX_BYTES} bytes` }
   return {
     definition: {
       name: form.name.trim(),
-      project: form.project || null,
+      project: form.kind === 'quota' ? null : form.project || null,
       enabled: form.enabled,
       signal,
       condition: { op: form.op, threshold },
@@ -221,6 +247,7 @@ export function definitionFrom(form: Form): { definition: RuleDefinition } | { p
       channels: form.channels,
       page: form.page ? { schedule: form.page } : null,
       mentions: { roles: ids(form.mentionRoles), users: ids(form.mentionUsers) },
+      runbook: runbook === '' ? null : runbook,
     },
   }
 }

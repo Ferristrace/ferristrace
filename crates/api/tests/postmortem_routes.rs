@@ -12,10 +12,10 @@ use ferristrace_application::testing::{
 };
 use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
-    AccountId, Action, ApiKey, ApiKeys, ApiSecret, Assigned, Created, IssuedKey, KeyId, KeyName,
-    KeyScopes, Membership, Memberships, NoPhotos, OrgRole, Project, ProjectId, ProjectName,
-    Projects, ReadGrant, Renamed, Session, SessionError, SessionStore, SessionToken, StoreError,
-    TargetKind, TeamId, TenantId, UnixSeconds, WhoamiError,
+    AccountId, Action, ApiKey, ApiKeys, ApiSecret, Assigned, Created, IssuedKey, KeyExpiries,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Membership, Memberships, NoPhotos, OrgRole, Project,
+    ProjectId, ProjectName, Projects, ReadGrant, Renamed, Session, SessionError, SessionStore,
+    SessionToken, StoreError, TargetKind, TeamId, TenantId, UnixSeconds, WhoamiError,
 };
 use ferristrace_infra::FixedClock;
 use serde_json::{Value, json};
@@ -92,6 +92,7 @@ impl ApiKeys for TwoKeys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -673,4 +674,14 @@ async fn spec_l2_8_every_postmortem_write_is_audited() {
             .filter(|entry| entry.target.kind == TargetKind::Postmortem)
             .all(|entry| entry.detail.get("incident") == Some(incident["id"].as_str()))
     );
+}
+
+impl KeyExpiries for TwoKeys {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
+    }
 }

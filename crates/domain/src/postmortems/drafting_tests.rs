@@ -85,6 +85,7 @@ fn chronicle(entries: Vec<TimelineEntry>) -> Chronicle {
             },
         ],
         alerts: vec![AlertRef {
+            runbook: None,
             id: rule(),
             name: "Checkout errors".into(),
             services: vec!["checkout".into()],

@@ -22,6 +22,7 @@ uuid.workspace = true
 
 [dev-dependencies]
 ferristrace-domain = { workspace = true, features = ["testing"] }
+jiff.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 
 [lints]

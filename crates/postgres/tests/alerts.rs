@@ -106,6 +106,9 @@ async fn an_org(pool: &PgPool, name: &str, owner: &str) -> (TenantId, AccountId)
 
 fn checkout(channels: Vec<ferristrace_domain::ChannelId>) -> Definition {
     Definition::new(DefinitionParts {
+        runbook: Some(
+            ferristrace_domain::Runbook::try_from("Roll back checkout").expect("a runbook"),
+        ),
         signal: Signal::Traces(TraceSignal {
             service: Some("checkout".into()),
             operation: None,
@@ -469,6 +472,10 @@ async fn a_retried_notification_waits_and_an_abandoned_one_is_never_claimed_agai
         assert_eq!(claimed.len(), 1);
         assert_eq!(claimed[0].dispatch.name.as_ref(), "Checkout errors");
         assert_eq!(claimed[0].dispatch.severity, AlertSeverity::Critical);
+        assert_eq!(
+            claimed[0].dispatch.runbook.as_deref(),
+            Some("Roll back checkout")
+        );
         assert_eq!(claimed[0].dispatch.context, Some(blamed()));
         assert_eq!(
             claimed[0].dispatch.mentions.roles(),
@@ -754,6 +761,7 @@ async fn every_duty_a_replica_may_lead_is_one_the_database_accepts() {
             ferristrace_domain::Duty::Announce,
             ferristrace_domain::Duty::Deploys,
             ferristrace_domain::Duty::Narrate,
+            ferristrace_domain::Duty::Digest,
         ] {
             led.push(ferristrace_domain::AlertDuty::lead(&duty, one, 1).await);
         }

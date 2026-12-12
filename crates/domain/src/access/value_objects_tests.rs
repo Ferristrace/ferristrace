@@ -1,10 +1,11 @@
 use uuid::Uuid;
 
-use super::errors::{BadKeyName, BadScopes, ReadRefusal};
+use super::errors::{BadKeyName, BadScopes, KeyError, ReadRefusal};
 use super::value_objects::{
-    ApiSecret, KeyName, KeyScope, KeyScopes, MAX_KEY_NAME_BYTES, ReadGrant,
+    ApiSecret, KeyExpiry, KeyName, KeyScope, KeyScopes, MAX_KEY_NAME_BYTES, ReadGrant,
 };
 use crate::catalogue::ProjectId;
+use crate::clock::UnixSeconds;
 use crate::telemetry::TenantId;
 
 fn a_project(seed: u128) -> ProjectId {
@@ -144,4 +145,34 @@ fn a_project_bound_grant_refuses_another_project_like_a_stranger() {
     };
 
     assert_eq!(grant.narrow(Some(a_project(8))), Err(ReadRefusal::NotYours));
+}
+
+#[test]
+fn an_expiry_equal_to_now_is_refused() {
+    let now = UnixSeconds::new(1_700_000_000);
+
+    assert_eq!(
+        KeyExpiry::after(1_700_000_000_000, now),
+        Err(KeyError::ExpiryPassed)
+    );
+}
+
+#[test]
+fn an_expiry_before_now_is_refused() {
+    let now = UnixSeconds::new(1_700_000_000);
+
+    assert_eq!(
+        KeyExpiry::after(1_699_999_999_999, now),
+        Err(KeyError::ExpiryPassed)
+    );
+    assert_eq!(KeyExpiry::after(0, now), Err(KeyError::ExpiryPassed));
+}
+
+#[test]
+fn an_expiry_after_now_is_kept_in_nanoseconds() {
+    let now = UnixSeconds::new(1_700_000_000);
+
+    let expiry = KeyExpiry::after(1_700_000_000_001, now).expect("a later instant");
+
+    assert_eq!(expiry.unix_nanos(), 1_700_000_000_001_000_000);
 }

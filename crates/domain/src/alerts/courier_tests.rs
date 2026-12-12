@@ -48,6 +48,7 @@ async fn a_firing(ledger: &AlertLedger, channels: &[ChannelId]) {
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: Signal::Traces(TraceSignal {
                     service: None,
                     operation: None,

@@ -4,7 +4,7 @@ use super::errors::DeliveryError;
 use super::value_objects::{
     AlertSeverity, AlertStatus, ChannelId, ChannelKind, ChannelName, Condition, Definition,
     DeliveryStatus, Destination, EventId, Labels, NoDataPolicy, NotificationId, RuleId, RuleName,
-    Signal, WebhookSecret,
+    Runbook, Signal, WebhookSecret,
 };
 use crate::catalogue::ProjectId;
 use crate::oncall::ScheduleId;
@@ -50,6 +50,7 @@ pub struct RulePatch {
     pub channels: Option<Vec<ChannelId>>,
     pub page: Option<Option<ScheduleId>>,
     pub mentions: Option<Mentions>,
+    pub runbook: Option<Option<Runbook>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -162,9 +163,16 @@ pub struct Dispatch {
     pub at_ms: u64,
     pub context: Option<Culprits>,
     pub mentions: Mentions,
+    pub runbook: Option<Box<str>>,
 }
 
 impl Dispatch {
+    pub fn runbook_to_follow(&self) -> Option<&str> {
+        (self.to != AlertStatus::Ok)
+            .then_some(self.runbook.as_deref())
+            .flatten()
+    }
+
     pub fn sample(org: TenantId, to: AlertStatus) -> Self {
         Self {
             rule: RuleId::new(uuid::Uuid::nil()),
@@ -193,6 +201,10 @@ impl Dispatch {
                 &Labels::default(),
             )),
             mentions: Mentions::default(),
+            runbook: Some(
+                "Roll back the last checkout deploy, then check the payment provider status."
+                    .into(),
+            ),
         }
     }
 }

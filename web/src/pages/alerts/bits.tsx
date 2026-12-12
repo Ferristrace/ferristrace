@@ -1,5 +1,7 @@
 import { Badge } from '@/components/ui/badge'
 import type { AlertContext as Context, AlertStatus } from '@/data/alerts'
+import { Markdown } from '@/lib/markdown'
+import { isSafeHref } from '@/lib/safeLink'
 
 const VARIANT: Record<AlertStatus, 'destructive' | 'warning' | 'neutral' | 'success'> = {
   firing: 'destructive',
@@ -25,4 +27,14 @@ export function AlertContext({ context }: { context: Context }) {
       {labels.length ? <span>{labels.map(([key, value]) => `${key}=${value}`).join(', ')}</span> : null}
     </span>
   )
+}
+
+const BARE_LINK = /^\S+$/
+
+export function Runbook({ source }: { source: string }) {
+  const text = source.trim()
+  if (BARE_LINK.test(text) && isSafeHref(text)) {
+    return <a href={text} target="_blank" rel="noreferrer noopener" className="break-all text-control text-accent-text underline">{text}</a>
+  }
+  return <Markdown source={text} minLevel={3} className="text-control" />
 }

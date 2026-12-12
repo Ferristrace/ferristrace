@@ -149,6 +149,7 @@ async fn a_rule(ledger: &AlertLedger, channels: Vec<ChannelId>) {
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: Signal::Traces(TraceSignal {
                     service: Some("checkout".into()),
                     operation: None,
@@ -400,6 +401,7 @@ async fn a_guarded_deployment_never_reaches_a_loopback_webhook() {
     let (url, received) = a_receiver().await;
     let guarded = HttpWebhooks::new(WebhookSettings::default());
     let dispatch = ferristrace_domain::Dispatch {
+        runbook: None,
         rule: ferristrace_domain::RuleId::fresh(),
         name: "x".into(),
         severity: AlertSeverity::Info,

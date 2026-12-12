@@ -524,7 +524,8 @@ impl Pages for PostgresPages {
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {PAGE_COLUMNS}, o.id AS notice_id, o.step AS notice_step, \
              o.account_id AS notice_to, o.channel AS channel, o.attempt AS attempt, o.next_at_ms AS next_at_ms, \
-             o.last_error AS last_error, a.email AS email \
+             o.last_error AS last_error, a.email AS email, \
+             (SELECT r.definition->>'runbook' FROM alerts r WHERE r.id = p.rule_id) AS runbook \
              FROM page_outbox o \
              JOIN pages p ON p.id = o.page_id \
              JOIN accounts a ON a.id = o.account_id \
@@ -566,6 +567,7 @@ impl Pages for PostgresPages {
                         step,
                         at_ms: page.created_ms,
                         ack: None,
+                        runbook: row.get::<Option<String>, _>("runbook").map(Into::into),
                     },
                 })
             })

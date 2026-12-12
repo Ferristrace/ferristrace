@@ -1,7 +1,7 @@
 use core::future::Future;
 
 use super::entities::{ApiKey, IssuedKey};
-use super::value_objects::{ApiSecret, KeyId, KeyName, KeyScopes, ReadGrant};
+use super::value_objects::{ApiSecret, KeyExpiry, KeyId, KeyName, KeyScopes, ReadGrant};
 use crate::agents::{Agent, AgentId};
 use crate::audit::AuditEntry;
 use crate::catalogue::ProjectId;
@@ -19,6 +19,7 @@ pub trait ApiKeys {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> impl Future<Output = Result<IssuedKey, StoreError>> + Send;
 
     fn revoke(
@@ -62,8 +63,9 @@ impl<T: ApiKeys + Sync> ApiKeys for &T {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> impl Future<Output = Result<IssuedKey, StoreError>> + Send {
-        (*self).issue(org, project, name, scopes, by)
+        (*self).issue(org, project, name, scopes, by, expiry)
     }
 
     fn revoke(
@@ -111,8 +113,9 @@ impl<T: ApiKeys + Send + Sync> ApiKeys for std::sync::Arc<T> {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> impl Future<Output = Result<IssuedKey, StoreError>> + Send {
-        self.as_ref().issue(org, project, name, scopes, by)
+        self.as_ref().issue(org, project, name, scopes, by, expiry)
     }
 
     fn revoke(
@@ -145,5 +148,33 @@ impl<T: ApiKeys + Send + Sync> ApiKeys for std::sync::Arc<T> {
         entry: &AuditEntry,
     ) -> impl Future<Output = Result<(), StoreError>> + Send {
         self.as_ref().agent_used(org, agent, entry)
+    }
+}
+
+pub trait KeyExpiries {
+    fn soonest_expiry(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+    ) -> impl Future<Output = Result<Option<u64>, StoreError>> + Send;
+}
+
+impl<T: KeyExpiries + Sync> KeyExpiries for &T {
+    fn soonest_expiry(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+    ) -> impl Future<Output = Result<Option<u64>, StoreError>> + Send {
+        (*self).soonest_expiry(org, project)
+    }
+}
+
+impl<T: KeyExpiries + Send + Sync> KeyExpiries for std::sync::Arc<T> {
+    fn soonest_expiry(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+    ) -> impl Future<Output = Result<Option<u64>, StoreError>> + Send {
+        self.as_ref().soonest_expiry(org, project)
     }
 }

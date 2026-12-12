@@ -13,11 +13,11 @@ use ferristrace_application::testing::{
 use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, Action, AlertEvent, AlertStatus, ApiKey, ApiKeys, ApiSecret, Assigned, Created,
-    EventId, IssuedKey, KeyId, KeyName, KeyScopes, Labels, Membership, Memberships, NoPhotos,
-    OrgRole, Project, ProjectId, ProjectName, Projects, ReadGrant, Renamed, RuleId, ServiceEdge,
-    ServiceFilter, ServiceSeries, ServiceSummary, Session, SessionError, SessionStore,
-    SessionToken, Span, SpanCursor, SpanPage, SpanPages, SpanReader, StoreError, TargetKind,
-    TeamId, TenantId, TraceFilter, TraceId, TraceSummary, UnixSeconds, WhoamiError,
+    EventId, IssuedKey, KeyExpiries, KeyExpiry, KeyId, KeyName, KeyScopes, Labels, Membership,
+    Memberships, NoPhotos, OrgRole, Project, ProjectId, ProjectName, Projects, ReadGrant, Renamed,
+    RuleId, ServiceEdge, ServiceFilter, ServiceSeries, ServiceSummary, Session, SessionError,
+    SessionStore, SessionToken, Span, SpanCursor, SpanPage, SpanPages, SpanReader, StoreError,
+    TargetKind, TeamId, TenantId, TraceFilter, TraceId, TraceSummary, UnixSeconds, WhoamiError,
 };
 use ferristrace_infra::FixedClock;
 use serde_json::{Value, json};
@@ -83,6 +83,7 @@ impl ApiKeys for TwoKeys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -1408,4 +1409,153 @@ async fn a_preview_charts_what_a_silence_rule_hears_without_saving_it() {
     assert_eq!(preview["threshold"], 5.0);
     assert_eq!(preview["would_fire"], true);
     assert!(harness.ledger.rules().is_empty());
+}
+
+fn new_exceptions(name: &str, service: &Value) -> Value {
+    json!({
+        "name": name,
+        "project": null,
+        "enabled": true,
+        "signal": {"kind": "exceptions", "service": service},
+        "condition": {"op": ">", "threshold": 0},
+        "window_s": 300,
+        "pending_s": 0,
+        "severity": "warning",
+        "no_data": "ok",
+        "channels": [],
+    })
+}
+
+#[tokio::test]
+async fn an_exceptions_rule_is_created_and_read_back_with_and_without_a_service() {
+    let harness = Harness::new();
+
+    for service in [Value::Null, json!("checkout")] {
+        let made = created(&harness, new_exceptions(&service.to_string(), &service)).await;
+
+        assert_eq!(
+            made["signal"],
+            json!({"kind": "exceptions", "service": service})
+        );
+        let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+        let (status, one) = harness.admin(Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{one}");
+        assert_eq!(one["signal"], made["signal"]);
+    }
+}
+
+#[tokio::test]
+async fn an_exceptions_rule_without_a_service_key_watches_every_service() {
+    let harness = Harness::new();
+    let mut body = new_exceptions("Any", &Value::Null);
+    body["signal"] = json!({"kind": "exceptions"});
+
+    let made = created(&harness, body).await;
+
+    assert_eq!(
+        made["signal"],
+        json!({"kind": "exceptions", "service": null})
+    );
+}
+
+#[tokio::test]
+async fn a_blank_service_on_an_exceptions_rule_is_stored_as_no_service() {
+    let harness = Harness::new();
+
+    for blank in ["", "   "] {
+        let made = created(
+            &harness,
+            new_exceptions(&format!("Blank {}", blank.len()), &json!(blank)),
+        )
+        .await;
+
+        assert_eq!(
+            made["signal"],
+            json!({"kind": "exceptions", "service": null})
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_quota_rule_is_created_and_read_back() {
+    let harness = Harness::new();
+    let mut body = new_exceptions("Quota", &Value::Null);
+    body["signal"] = json!({"kind": "quota"});
+    body["condition"] = json!({"op": ">=", "threshold": 80});
+
+    let made = created(&harness, body).await;
+
+    assert_eq!(made["signal"], json!({"kind": "quota"}));
+    let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (status, one) = harness.admin(Method::GET, &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["signal"], json!({"kind": "quota"}));
+}
+
+impl KeyExpiries for TwoKeys {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn a_key_expiry_rule_is_created_and_read_back() {
+    let harness = Harness::new();
+    let mut body = new_exceptions("Key expiry", &Value::Null);
+    body["signal"] = json!({"kind": "key_expiry"});
+    body["condition"] = json!({"op": "<=", "threshold": 7});
+
+    let made = created(&harness, body).await;
+
+    assert_eq!(made["signal"], json!({"kind": "key_expiry"}));
+    let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (status, one) = harness.admin(Method::GET, &uri, None).await;
+    assert_eq!(status, StatusCode::OK, "{one}");
+    assert_eq!(one["signal"], json!({"kind": "key_expiry"}));
+}
+
+#[tokio::test]
+async fn a_rule_keeps_its_runbook_until_cleared_and_refuses_one_too_long() {
+    let harness = Harness::new();
+    let mut body = checkout("Documented", None, &[]);
+    body["runbook"] =
+        json!("  Restart the checkout pods, then read https://wiki.example.com/checkout  ");
+
+    let (created, made) = harness
+        .admin(Method::POST, &alerts(MINE), Some(body.clone()))
+        .await;
+    let rule = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+    let (_, untouched) = harness
+        .admin(Method::PATCH, &rule, Some(json!({"enabled": false})))
+        .await;
+    let (_, blanked) = harness
+        .admin(Method::PATCH, &rule, Some(json!({"runbook": "   "})))
+        .await;
+    let (_, rewritten) = harness
+        .admin(
+            Method::PATCH,
+            &rule,
+            Some(json!({"runbook": "Page payments"})),
+        )
+        .await;
+    let (_, cleared) = harness
+        .admin(Method::PATCH, &rule, Some(json!({"runbook": null})))
+        .await;
+    body["runbook"] = json!("a".repeat(4_001));
+    let (too_long, _) = harness.admin(Method::POST, &alerts(MINE), Some(body)).await;
+
+    assert_eq!(created, StatusCode::CREATED);
+    assert_eq!(
+        made["runbook"],
+        "Restart the checkout pods, then read https://wiki.example.com/checkout"
+    );
+    assert_eq!(untouched["runbook"], made["runbook"]);
+    assert_eq!(blanked["runbook"], Value::Null);
+    assert_eq!(rewritten["runbook"], "Page payments");
+    assert_eq!(cleared["runbook"], Value::Null);
+    assert_eq!(too_long, StatusCode::UNPROCESSABLE_ENTITY);
 }

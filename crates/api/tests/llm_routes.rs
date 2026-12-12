@@ -12,11 +12,11 @@ use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, Action, ApiKey, ApiKeys, ApiSecret, BucketTotals, Call, CallCursor, CallPage,
     CallQuery, Counted, Deploy, DeployFeed, Deployed, Fingerprint, GroupBy, GroupLatency,
-    IssueFilter, IssueReader, IssuedKey, KeyId, KeyName, KeyScopes, LlmReader, Membership,
-    Memberships, NoPhotos, Occurrence, OrgRole, PricedCall, ProjectId, PromptMarker, ReadGrant,
-    Release, ReleaseDetail, ReleaseFilter, ReleaseReader, SeenModel, Session, SessionError,
-    SessionStore, SessionToken, SpanId, SpendQuery, SpendRead, StoreError, TargetKind, TenantId,
-    TraceId, UnixSeconds, WhoamiError, Window,
+    IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScopes, LlmReader,
+    Membership, Memberships, NoPhotos, Occurrence, OrgRole, PricedCall, ProjectId, PromptMarker,
+    ReadGrant, Release, ReleaseDetail, ReleaseFilter, ReleaseReader, SeenModel, Session,
+    SessionError, SessionStore, SessionToken, SpanId, SpendQuery, SpendRead, StoreError,
+    TargetKind, TenantId, TraceId, UnixSeconds, WhoamiError, Window,
 };
 use ferristrace_infra::FixedClock;
 use serde_json::{Value, json};
@@ -78,6 +78,7 @@ impl ApiKeys for TwoReadKeys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -290,6 +291,18 @@ impl LlmReader for Store {
                 last_unix_nanos: CALL_AT_NANOS,
             },
         ])
+    }
+}
+
+impl ferristrace_domain::NewIssues for Store {
+    async fn first_seen(
+        &self,
+        _tenant: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: Option<&str>,
+        _window: ferristrace_domain::Window,
+    ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
     }
 }
 

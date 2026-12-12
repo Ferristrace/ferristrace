@@ -9,6 +9,7 @@ pub mod audit;
 pub mod catalogue;
 pub mod cluster;
 pub mod dashboard;
+pub mod digest;
 pub mod explore;
 pub mod export;
 pub mod identity;
@@ -36,8 +37,8 @@ pub mod views;
 pub mod testing;
 
 pub use access::{
-    ApiKey, ApiKeys, ApiSecret, BadKeyName, BadScopes, IssuedKey, KeyError, KeyId, KeyName,
-    KeyRing, KeyScope, KeyScopes, ReadGrant, ReadRefusal, Reader, Readers,
+    ApiKey, ApiKeys, ApiSecret, BadKeyName, BadScopes, IssuedKey, KeyError, KeyExpiries, KeyExpiry,
+    KeyId, KeyName, KeyRing, KeyScope, KeyScopes, ReadGrant, ReadRefusal, Reader, Readers,
 };
 pub use agents::{
     Agent as RegisteredAgent, AgentCall, AgentEnrolment, AgentError, AgentGrant, AgentId,
@@ -50,14 +51,14 @@ pub use alerts::{
     BadRule, Channel, ChannelBook, ChannelChange, ChannelId, ChannelKind, ChannelName, ChannelView,
     Chat, Claimed, Colors, Comparison, Condition, Courier, CulpritPod, CulpritReader, Culprits,
     CustomField, Definition, DefinitionParts, Delivery, DeliveryError, DeliveryStatus, Design,
-    Destination, Dispatch, Drained, Duty, EmailList, Evaluator, EventId, Fact, HISTORY_DAYS,
-    IssuedChannel, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, MAX_CULPRIT_FACETS,
-    MAX_CULPRIT_LABELS, MAX_CULPRIT_PODS, MAX_CUSTOM_FIELDS, MAX_PINGS, Mentions, MetricSignal,
-    NoDataPolicy, Notification, NotificationId, Observation, Overall, PREVIEW_POINTS, Preview,
-    ProbeError, RETRY_AFTER_SECS, Rule, RuleDraft, RuleId, RuleName, RulePatch, RuleState,
-    SeriesState, ServicePulse, Settlement, Shown, Signal, SignalProbe, SilenceSignal, TICK_SECS,
-    Template, Tick, TraceMeasure, TraceSignal, Transition, Watched, WebhookSecret, WebhookSender,
-    WebhookUrl, colour, next_state, snowflake, thumbnail,
+    Destination, Dispatch, Drained, Duty, EmailList, Evaluator, EventId, ExceptionSignal, Fact,
+    HISTORY_DAYS, IssuedChannel, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal,
+    MAX_CULPRIT_FACETS, MAX_CULPRIT_LABELS, MAX_CULPRIT_PODS, MAX_CUSTOM_FIELDS, MAX_PINGS,
+    Mentions, MetricSignal, NoDataPolicy, Notification, NotificationId, Observation, Overall,
+    PREVIEW_POINTS, Preview, ProbeError, RETRY_AFTER_SECS, Rule, RuleDraft, RuleId, RuleName,
+    RulePatch, RuleState, Runbook, SeriesState, ServicePulse, Settlement, Shown, Signal,
+    SignalProbe, SilenceSignal, TICK_SECS, Template, Tick, TraceMeasure, TraceSignal, Transition,
+    Watched, WebhookSecret, WebhookSender, WebhookUrl, colour, next_state, snowflake, thumbnail,
 };
 pub use audit::{
     Action, Actor, AuditEntry, AuditError, AuditFilter, AuditLog, AuditPage, AuditTrail, Cursor,
@@ -78,6 +79,7 @@ pub use dashboard::{
     PanelError, PanelReader, PanelRequest, PanelResult, QueryError as PanelQueryError,
     Scope as DashboardScope, Tags as DashboardTags, Variables as PanelVariables,
 };
+pub use digest::{Digest, DigestBook, DigestMailer, DigestSource, Mailed, Postman};
 pub use explore::{
     AttributeFilter, AttributeKey, BadQuery, BadWindow, CacheGrouping, CachePoint, CacheSeries,
     CacheSummary, Clause, DurationRange, Explore, ExploreError, Expr, FACET_VALUES, FacetFilter,
@@ -118,8 +120,8 @@ pub use infrastructure::{
 };
 pub use issue::{
     BadFingerprint, Counted, Decision, EXCEPTION_EVENT, Fingerprint, Issue, IssueDecisions,
-    IssueError, IssueFilter, IssueReader, Issues, Occurrence, PRINT_BYTES, Recorded, Status,
-    fingerprint, normalise,
+    IssueError, IssueFilter, IssueReader, Issues, NewIssues, Occurrence, PRINT_BYTES, Recorded,
+    Status, fingerprint, normalise,
 };
 pub use llm::{
     BadCallQuery, BadPrice, BadSpendQuery, BucketTotals, Call, CallCursor, CallPage, CallQuery,

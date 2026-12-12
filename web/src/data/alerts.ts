@@ -22,6 +22,9 @@ export type RuleSignal =
   | { kind: 'metrics'; name: string; aggregation: Aggregation; group_by: string[]; filter: Record<string, string> }
   | { kind: 'llm'; measure: LlmMeasure; group_by: LlmGroup; filter: LlmFilter }
   | { kind: 'silence'; service: string }
+  | { kind: 'exceptions'; service: string | null }
+  | { kind: 'quota' }
+  | { kind: 'key_expiry' }
 
 export type SignalKind = RuleSignal['kind']
 
@@ -54,6 +57,7 @@ export type RuleDefinition = {
   channels: string[]
   page: { schedule: string } | null
   mentions: { roles: string[]; users: string[] }
+  runbook: string | null
 }
 
 export type Rule = RuleDefinition & { id: string; state: RuleState; silenced_until_ms: number | null }
@@ -156,6 +160,7 @@ export const HISTORY_DAYS = 30
 export const WINDOW_MIN_S = 60
 export const WINDOW_MAX_S = 86_400
 export const PENDING_MAX_S = 3_600
+export const RUNBOOK_MAX_BYTES = 4_000
 
 const FRESH_MS = 15_000
 
@@ -341,6 +346,7 @@ export const definitionOf = (rule: Rule): RuleDefinition => ({
   channels: rule.channels,
   page: rule.page,
   mentions: rule.mentions,
+  runbook: rule.runbook ?? null,
 })
 
 export function duration(seconds: number): string {
@@ -351,7 +357,7 @@ export function duration(seconds: number): string {
 
 const quoted = (values: string[]) => values.join(', ')
 
-export function scopeOf(signal: RuleSignal): string {
+export function scopeOf(signal: RuleSignal, project: string | null = null): string {
   if (signal.kind === 'traces') {
     const parts = [
       signal.service ? `service = ${signal.service}` : null,
@@ -376,6 +382,9 @@ export function scopeOf(signal: RuleSignal): string {
     return parts.length ? parts.join(', ') : 'all calls'
   }
   if (signal.kind === 'silence') return `service = ${signal.service}`
+  if (signal.kind === 'exceptions') return signal.service ? `service = ${signal.service}` : 'any service'
+  if (signal.kind === 'quota') return 'organisation'
+  if (signal.kind === 'key_expiry') return project ? 'keys of the project' : 'every key'
   const filters = Object.entries(signal.filter).map(([k, v]) => `${k} = ${v}`)
   const grouped = signal.group_by.length ? `by ${quoted(signal.group_by)}` : null
   const parts = [...filters, grouped].filter((part): part is string => part !== null)
@@ -385,8 +394,10 @@ export function scopeOf(signal: RuleSignal): string {
 export function conditionOf(rule: RuleDefinition, metricUnit = ''): string {
   const { signal, condition } = rule
   const what =
-    signal.kind === 'silence' ? `${signal.service} sent` : signal.kind === 'traces' ? `span ${signal.measure}` : signal.kind === 'logs' ? 'log count' : signal.kind === 'llm' ? `llm ${signal.measure}` : `${signal.aggregation}(${signal.name})`
-  return `${what} ${condition.op} ${withUnit(condition.threshold, unitOf(signal, metricUnit))} over ${duration(rule.window_s)}${rule.pending_s > 0 ? `, pending ${duration(rule.pending_s)}` : ''}`
+    signal.kind === 'silence' ? `${signal.service} sent` : signal.kind === 'exceptions' ? 'new exception groups' : signal.kind === 'quota' ? 'monthly quota used' : signal.kind === 'key_expiry' ? 'days to the soonest key expiry' : signal.kind === 'traces' ? `span ${signal.measure}` : signal.kind === 'logs' ? 'log count' : signal.kind === 'llm' ? `llm ${signal.measure}` : `${signal.aggregation}(${signal.name})`
+  const shown = signal.kind === 'exceptions' ? withUnit(condition.threshold, '') : withUnit(condition.threshold, unitOf(signal, metricUnit))
+  const over = signal.kind === 'quota' || signal.kind === 'key_expiry' ? '' : ` over ${duration(rule.window_s)}`
+  return `${what} ${condition.op} ${shown}${over}${rule.pending_s > 0 ? `, pending ${duration(rule.pending_s)}` : ''}`
 }
 
 function logsFilter(signal: Extract<RuleSignal, { kind: 'logs' }>): string | undefined {
@@ -412,6 +423,9 @@ export function signalLink(signal: RuleSignal): SignalLink {
   }
   if (signal.kind === 'llm') return { to: '/ai', label: 'Open AI spend' }
   if (signal.kind === 'silence') return { to: `/services/${encodeURIComponent(signal.service)}`, label: `Open ${signal.service}` }
+  if (signal.kind === 'exceptions') return { to: '/issues', label: 'Open issues' }
+  if (signal.kind === 'quota') return { to: '/settings/usage', label: 'Open usage' }
+  if (signal.kind === 'key_expiry') return { to: '/settings/project/api-keys', label: 'Open api keys' }
   const p = new URLSearchParams({ metric: signal.name, agg: signal.aggregation })
   for (const by of signal.group_by) p.append('by', by)
   return { to: '/metrics', search: { f: p.toString() }, label: 'Open this metric' }
@@ -424,6 +438,9 @@ export function unitOf(signal: RuleSignal, metricUnit = ''): string {
   if (signal.kind === 'metrics') return metricUnit
   if (signal.kind === 'llm') return LLM_UNITS[signal.measure]
   if (signal.kind === 'silence') return 'items'
+  if (signal.kind === 'exceptions') return 'groups'
+  if (signal.kind === 'quota') return '%'
+  if (signal.kind === 'key_expiry') return 'days'
   if (signal.measure === 'count') return 'events'
   return signal.measure === 'error_rate' ? '%' : 'ms'
 }

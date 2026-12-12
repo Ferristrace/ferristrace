@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use super::ports::{QuotaPolicy, UsageMeter, UsageReader};
-use super::quota::{Allowance, StaticQuota};
+use super::quota::{Allowance, Allowances, StaticQuota};
 use super::value_objects::{Admission, Carried, DecompressedBytes, TenantId};
 use crate::catalogue::ProjectId;
 
@@ -153,4 +153,61 @@ async fn one_tenant_allowance_does_not_bind_another() {
         }
     );
     assert_eq!(quota.admit(free, bytes(u64::MAX)).await, Admission::Within);
+}
+
+#[test]
+fn an_unlimited_allowance_has_no_percentage_used() {
+    assert_eq!(Allowance::Unlimited.percent_used(bytes(80)), None);
+}
+
+#[test]
+fn a_capped_allowance_reports_the_share_used() {
+    assert_eq!(
+        Allowance::Capped(bytes(100)).percent_used(bytes(80)),
+        Some(80.0)
+    );
+}
+
+#[test]
+fn an_overage_allowance_reports_more_than_100_past_its_limit() {
+    assert_eq!(
+        Allowance::Overage(bytes(100)).percent_used(bytes(150)),
+        Some(150.0)
+    );
+}
+
+#[test]
+fn an_allowance_of_zero_is_always_fully_used() {
+    assert_eq!(
+        Allowance::Capped(bytes(0)).percent_used(bytes(0)),
+        Some(100.0)
+    );
+    assert_eq!(
+        Allowance::Overage(bytes(0)).percent_used(bytes(5)),
+        Some(100.0)
+    );
+}
+
+#[tokio::test]
+async fn a_quota_sharing_the_allowances_sees_what_is_replaced_through_the_handle() {
+    let tenant = TenantId::new(Uuid::from_u128(8));
+    let allowances = Allowances::new([(tenant, Allowance::Capped(bytes(100)))]);
+    let quota = StaticQuota::sharing(MemoryMeter::default(), allowances.clone());
+
+    assert_eq!(
+        quota.admit(tenant, bytes(200)).await,
+        Admission::Capped {
+            allowance: bytes(100)
+        }
+    );
+    assert_eq!(allowances.of(tenant), Some(Allowance::Capped(bytes(100))));
+
+    allowances.replace([(tenant, Allowance::Capped(bytes(1000)))]);
+
+    assert_eq!(quota.admit(tenant, bytes(200)).await, Admission::Within);
+    assert_eq!(allowances.of(tenant), Some(Allowance::Capped(bytes(1000))));
+    assert_eq!(
+        quota.allowances().of(tenant),
+        Some(Allowance::Capped(bytes(1000)))
+    );
 }

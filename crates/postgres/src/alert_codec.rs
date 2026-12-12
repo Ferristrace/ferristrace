@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use ferristrace_domain::{
     Aggregation, AlertSeverity, ChannelId, Comparison, Condition, CulpritPod, Culprits, Definition,
-    DefinitionParts, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal,
-    NoDataPolicy, Placement, PlacementName, ProjectId, ScheduleId, Severity, Signal, SilenceSignal,
-    TraceMeasure, TraceSignal, Workload,
+    DefinitionParts, ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
+    MetricSignal, NoDataPolicy, Placement, PlacementName, ProjectId, Runbook, ScheduleId, Severity,
+    Signal, SilenceSignal, TraceMeasure, TraceSignal, Workload,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -120,6 +120,12 @@ fn signal_of(signal: &Signal) -> Value {
             "kind": "silence",
             "service": &*silence.service,
         }),
+        Signal::Exceptions(exceptions) => json!({
+            "kind": "exceptions",
+            "service": text(exceptions.service.as_deref()),
+        }),
+        Signal::Quota => json!({"kind": "quota"}),
+        Signal::KeyExpiry => json!({"kind": "key_expiry"}),
     }
 }
 
@@ -145,6 +151,7 @@ pub(crate) fn encode(definition: &Definition) -> String {
             "roles": definition.mentions().roles(),
             "users": definition.mentions().users(),
         },
+        "runbook": definition.runbook().map(Runbook::as_str),
         "page": definition
             .page()
             .map_or(Value::Null, |schedule| json!({"schedule": schedule.to_string()})),
@@ -231,6 +238,11 @@ fn decode_signal(value: &Value) -> Option<Signal> {
         "silence" => Some(Signal::Silence(SilenceSignal {
             service: string(value, "service")?,
         })),
+        "exceptions" => Some(Signal::Exceptions(ExceptionSignal {
+            service: string(value, "service"),
+        })),
+        "quota" => Some(Signal::Quota),
+        "key_expiry" => Some(Signal::KeyExpiry),
         _ => None,
     }
 }
@@ -277,6 +289,10 @@ pub(crate) fn decode(text: &str) -> Option<Definition> {
             .collect::<Option<Vec<_>>>()?,
         page: decode_page(&value).ok()?,
         mentions: mentions_of(value.get("mentions"))?,
+        runbook: value
+            .get("runbook")
+            .and_then(Value::as_str)
+            .and_then(|written| Runbook::try_from(written).ok()),
     })
     .ok()
 }
@@ -357,8 +373,9 @@ mod tests {
 
     use ferristrace_domain::{
         Aggregation, AlertSeverity, ChannelId, Comparison, Condition, Definition, DefinitionParts,
-        Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy,
-        ProjectId, ScheduleId, Severity, Signal, SilenceSignal, TraceMeasure, TraceSignal,
+        ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
+        MetricSignal, NoDataPolicy, ProjectId, Runbook, ScheduleId, Severity, Signal,
+        SilenceSignal, TraceMeasure, TraceSignal,
     };
     use uuid::Uuid;
 
@@ -391,7 +408,12 @@ mod tests {
             match read.signal() {
                 Signal::Traces(traces) => assert!(traces.placement.is_empty()),
                 Signal::Logs(logs) => assert!(logs.placement.is_empty()),
-                Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) => {
+                Signal::Metrics(_)
+                | Signal::Llm(_)
+                | Signal::Silence(_)
+                | Signal::Exceptions(_)
+                | Signal::Quota
+                | Signal::KeyExpiry => {
                     panic!("another kind of signal from a trace or log one")
                 }
             }
@@ -420,6 +442,7 @@ mod tests {
                 &["223456789012345678".to_owned()],
             )
             .expect("ids"),
+            runbook: Some(Runbook::try_from("Page the payments team").expect("a runbook")),
         })
         .expect("a definition")
     }
@@ -536,6 +559,47 @@ mod tests {
 
             assert_eq!(decode(&stored), None, "{signal}");
         }
+    }
+
+    #[test]
+    fn an_exceptions_signal_is_stored_with_a_null_or_a_named_service_and_reads_back() {
+        for (service, stored_service) in [
+            (None, serde_json::Value::Null),
+            (Some("checkout"), serde_json::json!("checkout")),
+        ] {
+            let definition = kept(Signal::Exceptions(ExceptionSignal {
+                service: service.map(Into::into),
+            }));
+
+            let stored: serde_json::Value =
+                serde_json::from_str(&encode(&definition)).expect("json");
+
+            assert_eq!(
+                stored["signal"],
+                serde_json::json!({"kind": "exceptions", "service": stored_service})
+            );
+            assert_eq!(decode(&encode(&definition)), Some(definition));
+        }
+    }
+
+    #[test]
+    fn a_quota_signal_is_stored_by_its_kind_alone_and_reads_back() {
+        let definition = kept(Signal::Quota);
+
+        let stored: serde_json::Value = serde_json::from_str(&encode(&definition)).expect("json");
+
+        assert_eq!(stored["signal"], serde_json::json!({"kind": "quota"}));
+        assert_eq!(decode(&encode(&definition)), Some(definition));
+    }
+
+    #[test]
+    fn a_key_expiry_signal_is_stored_by_its_kind_alone_and_reads_back() {
+        let definition = kept(Signal::KeyExpiry);
+
+        let stored: serde_json::Value = serde_json::from_str(&encode(&definition)).expect("json");
+
+        assert_eq!(stored["signal"], serde_json::json!({"kind": "key_expiry"}));
+        assert_eq!(decode(&encode(&definition)), Some(definition));
     }
 
     #[test]

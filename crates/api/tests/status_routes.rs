@@ -12,10 +12,10 @@ use ferristrace_application::testing::{
 };
 use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
-    AccountId, Action, ApiKey, ApiKeys, ApiSecret, Assigned, Created, IssuedKey, KeyId, KeyName,
-    KeyScopes, Membership, Memberships, NoPhotos, OrgRole, Project, ProjectId, ProjectName,
-    Projects, ReadGrant, Renamed, Session, SessionError, SessionStore, SessionToken, StoreError,
-    TargetKind, TeamId, TenantId, UnixSeconds, WhoamiError,
+    AccountId, Action, ApiKey, ApiKeys, ApiSecret, Assigned, Created, IssuedKey, KeyExpiries,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Membership, Memberships, NoPhotos, OrgRole, Project,
+    ProjectId, ProjectName, Projects, ReadGrant, Renamed, Session, SessionError, SessionStore,
+    SessionToken, StoreError, TargetKind, TeamId, TenantId, UnixSeconds, WhoamiError,
 };
 use ferristrace_domain::{
     AlertRules, AlertSeverity, AlertStates, AlertStatus, Comparison, Condition, Definition,
@@ -100,6 +100,7 @@ impl ApiKeys for TwoKeys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -388,6 +389,7 @@ impl Harness {
                 project: None,
                 enabled: true,
                 definition: Definition::new(DefinitionParts {
+                    runbook: None,
                     signal: Signal::Traces(TraceSignal {
                         service: Some("payments".into()),
                         operation: None,
@@ -1466,4 +1468,14 @@ async fn the_public_json_carries_maintenances_and_the_maintenance_status() {
     assert!(!view.to_string().contains("Hidden"));
     assert_eq!(previewed, StatusCode::OK);
     assert_eq!(preview["components"][0]["status"], "maintenance");
+}
+
+impl KeyExpiries for TwoKeys {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
+    }
 }

@@ -23,10 +23,11 @@ use ferristrace_clickhouse::{
     ClickhouseIssues, ClickhouseLogReader, ClickhouseMetricReader, ClickhousePanelReader,
     ClickhouseReader, SpanStoreSettings, open_span_store,
 };
+use ferristrace_domain::digest::DIGEST_TICK_SECS;
 use ferristrace_domain::telemetry::{Allowance, Allowances, PriceList, StaticQuota};
 use ferristrace_domain::{
     ANNOUNCE_TICK_SECS, AckKey, Clock, DEPLOY_WATCH_TICK_SECS, Drained, Followed, Heralded,
-    LinkKey, PAGE_TICK_SECS, Paged, ProvisionPolicy, TenantId, Tick,
+    LinkKey, Mailed, PAGE_TICK_SECS, Paged, ProvisionPolicy, TenantId, Tick,
 };
 use ferristrace_infra::{
     HttpWebhooks, JwksSettings, JwksVerifier, MailSettings, MemoryMeter, MemorySink,
@@ -62,6 +63,7 @@ const EVALUATE_EVERY: Duration = Duration::from_secs(60);
 const DELIVER_EVERY: Duration = Duration::from_secs(10);
 const ESCALATE_EVERY: Duration = Duration::from_secs(PAGE_TICK_SECS);
 const ANNOUNCE_EVERY: Duration = Duration::from_secs(ANNOUNCE_TICK_SECS);
+const DIGEST_EVERY: Duration = Duration::from_secs(DIGEST_TICK_SECS);
 const FOLLOW_DEPLOYS_EVERY: Duration = Duration::from_secs(DEPLOY_WATCH_TICK_SECS);
 const REFRESH_ALLOWANCES_EVERY: Duration = Duration::from_secs(20);
 
@@ -94,7 +96,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let pool = control_plane_pool(&config).await?;
     plans_ready(&config, pool.as_ref()).await?;
-    let allowances = allowances_of(&config, pool.as_ref()).await?;
+    let allowances = Allowances::new(allowances_of(&config, pool.as_ref()).await?);
     let meter = Arc::new(meter_of(&config).await?);
     if let (Some(pool), Meter::Redis(_)) = (pool.as_ref(), meter.as_ref()) {
         let usage = Arc::new(usage_of(pool, Arc::clone(&meter), billing_of(&config)));
@@ -137,6 +139,7 @@ async fn main() -> anyhow::Result<()> {
                 pool,
                 gallery,
                 Arc::clone(&meter),
+                allowances.clone(),
                 optional,
             )?)
         }
@@ -147,10 +150,11 @@ async fn main() -> anyhow::Result<()> {
     let mut watching = watch_alerts(state.as_ref(), held.explore, &stopped);
     watching.extend(watch_pages(state.as_ref(), &stopped));
     watching.extend(watch_status(state.as_ref(), &stopped));
+    watching.extend(watch_digests(state.as_ref(), &stopped));
     watching.extend(watch_deploys(state.as_ref(), held.issues, &stopped));
-    let (gateway, allowances) = gateway_of(
+    let gateway = gateway_of(
         directory_of(pool.as_ref(), default_retention_days(config.spans.as_ref())),
-        allowances,
+        allowances.clone(),
         meter,
         Arc::clone(&sink),
     );
@@ -199,6 +203,7 @@ fn control_plane(
     pool: &PgPool,
     gallery: Gallery,
     meter: Arc<Meter>,
+    allowances: Allowances,
     mut optional: Optional,
 ) -> anyhow::Result<State> {
     let seal = seal_of(config)?;
@@ -225,7 +230,8 @@ fn control_plane(
             .with_pusher(pusher)
             .with_status_key(links)
             .with_agent_tokens(agents)
-            .with_prices(config.billing.map(PriceList::from)),
+            .with_prices(config.billing.map(PriceList::from))
+            .with_allowances(Some(allowances)),
     );
     Ok(AppState::new(app)
         .with_agent_policy(
@@ -444,13 +450,12 @@ fn directory_of(pool: Option<&PgPool>, default_retention_days: u64) -> Directory
 
 fn gateway_of(
     directory: Directory,
-    allowances: BTreeMap<TenantId, Allowance>,
+    allowances: Allowances,
     meter: Arc<Meter>,
     sink: Arc<Sink>,
-) -> (Ingestion<Production>, Allowances) {
-    let quota = StaticQuota::new(Arc::clone(&meter), allowances);
-    let handle = quota.allowances();
-    (Ingestion::new(directory, quota, sink, meter), handle)
+) -> Ingestion<Production> {
+    let quota = StaticQuota::sharing(Arc::clone(&meter), allowances);
+    Ingestion::new(directory, quota, sink, meter)
 }
 
 struct Opened {
@@ -779,6 +784,39 @@ async fn follow_deploys(app: Arc<Ferristrace<Production>>, mut stopped: watch::R
                 tracing::info!(deploys, entries, "deploys were added to open incidents");
             }
             Err(error) => tracing::error!(%error, "the deploys could not be followed"),
+        }
+    }
+}
+
+fn watch_digests(state: Option<&State>, stopped: &watch::Receiver<bool>) -> Option<JoinHandle<()>> {
+    let state = state?;
+    tracing::info!("weekly digests are mailed on Monday from 09:00, checked every minute");
+    Some(tokio::spawn(send_digests(
+        Arc::clone(&state.app),
+        stopped.clone(),
+    )))
+}
+
+async fn send_digests(app: Arc<Ferristrace<Production>>, mut stopped: watch::Receiver<bool>) {
+    let mut ticks = ticking(DIGEST_EVERY);
+    loop {
+        tokio::select! {
+            _ = stopped.changed() => break,
+            _ = ticks.tick() => {}
+        }
+        match app.send_digests().await {
+            Ok(Mailed::Skipped) => tracing::debug!("another replica is mailing the digests"),
+            Ok(Mailed::Worked {
+                sent: 0,
+                retried: 0,
+                abandoned: 0,
+            }) => {}
+            Ok(Mailed::Worked {
+                sent,
+                retried,
+                abandoned,
+            }) => tracing::info!(sent, retried, abandoned, "weekly digests were mailed"),
+            Err(error) => tracing::error!(%error, "the weekly digests could not be mailed"),
         }
     }
 }

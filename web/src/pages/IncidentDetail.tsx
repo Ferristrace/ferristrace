@@ -9,7 +9,7 @@ import { Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { Alert } from '@/components/ui/misc'
 import { Switch } from '@/components/ui/switch'
 import { EmptyState, PageHeader, ServiceDot } from '@/components/ft/bits'
-import { AlertContext, StateBadge } from './alerts/bits'
+import { AlertContext, Runbook, StateBadge } from './alerts/bits'
 import { SeverityPill, StatusPill } from './Incidents'
 import {
   SEVERITIES, STATUSES, attachmentLink, personOf, useChangeIncident, useCommentIncident, useIncident,
@@ -120,6 +120,12 @@ function Opened({ incident }: { incident: Dossier }) {
               {incident.alert ? <><dt className="text-muted-foreground">From the alert</dt><dd className="m-0 flex items-center justify-end gap-1 text-right"><BellRing className="size-3.5 shrink-0" aria-hidden /><Link to="/alerts" search={{ rule: incident.alert.id }} className="font-semibold">{incident.alert.name}</Link></dd></> : null}
             </dl>
           </Card>
+          {incident.alert?.runbook ? (
+            <Card aria-label="Runbook">
+              <CardHeader><CardTitle>Runbook</CardTitle><CardKind>{incident.alert.name}</CardKind></CardHeader>
+              <div className="px-4 pb-3"><Runbook source={incident.alert.runbook} /></div>
+            </Card>
+          ) : null}
           <Card aria-label="Incident controls">
             <CardHeader><CardTitle>Controls</CardTitle></CardHeader>
             <div className="grid grid-cols-2 gap-3 px-4 py-3">

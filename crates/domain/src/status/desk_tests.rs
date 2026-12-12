@@ -73,6 +73,7 @@ impl World {
                 project: None,
                 enabled: true,
                 definition: Definition::new(DefinitionParts {
+                    runbook: None,
                     signal: Signal::Traces(TraceSignal {
                         service: Some("checkout".into()),
                         operation: None,

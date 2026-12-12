@@ -20,6 +20,7 @@ pub const MIN_WINDOW_SECS: u64 = 60;
 pub const MAX_WINDOW_SECS: u64 = 86_400;
 pub const MAX_PENDING_SECS: u64 = 3_600;
 pub const MAX_RULE_NAME_BYTES: usize = 128;
+pub const MAX_RUNBOOK_BYTES: usize = 4_000;
 pub const MAX_CHANNEL_NAME_BYTES: usize = 64;
 pub const MAX_ADDRESSES: usize = 20;
 pub const MAX_URL_BYTES: usize = 2048;
@@ -254,6 +255,7 @@ pub enum Duty {
     Announce,
     Deploys,
     Narrate,
+    Digest,
 }
 
 spelled!(Duty {
@@ -263,6 +265,7 @@ spelled!(Duty {
     Announce => "announce",
     Deploys => "deploys",
     Narrate => "narrate",
+    Digest => "digest",
 });
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -383,6 +386,11 @@ pub struct LlmSignal {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ExceptionSignal {
+    pub service: Option<Box<str>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SilenceSignal {
     pub service: Box<str>,
 }
@@ -394,6 +402,9 @@ pub enum Signal {
     Metrics(MetricSignal),
     Llm(LlmSignal),
     Silence(SilenceSignal),
+    Exceptions(ExceptionSignal),
+    Quota,
+    KeyExpiry,
 }
 
 impl Signal {
@@ -404,6 +415,9 @@ impl Signal {
             Self::Metrics(_) => "metrics",
             Self::Llm(_) => "llm",
             Self::Silence(_) => "silence",
+            Self::Exceptions(_) => "exceptions",
+            Self::Quota => "quota",
+            Self::KeyExpiry => "key_expiry",
         }
     }
 
@@ -417,8 +431,9 @@ impl Signal {
                 .cloned()
                 .into_iter()
                 .collect(),
-            Self::Llm(_) => Vec::new(),
+            Self::Llm(_) | Self::Quota | Self::KeyExpiry => Vec::new(),
             Self::Silence(silence) => vec![silence.service.clone()],
+            Self::Exceptions(exceptions) => exceptions.service.iter().cloned().collect(),
         }
     }
 
@@ -426,7 +441,12 @@ impl Signal {
         match self {
             Self::Metrics(metric) => !metric.group_by.is_empty(),
             Self::Llm(llm) => llm.group_by != LlmGroup::None,
-            Self::Traces(_) | Self::Logs(_) | Self::Silence(_) => false,
+            Self::Traces(_)
+            | Self::Logs(_)
+            | Self::Silence(_)
+            | Self::Exceptions(_)
+            | Self::Quota
+            | Self::KeyExpiry => false,
         }
     }
 
@@ -489,6 +509,7 @@ impl Signal {
                 }
                 Ok(())
             }
+            Self::Exceptions(_) | Self::Quota | Self::KeyExpiry => Ok(()),
         }
     }
 }
@@ -504,6 +525,7 @@ pub struct DefinitionParts {
     pub channels: Vec<ChannelId>,
     pub page: Option<ScheduleId>,
     pub mentions: Mentions,
+    pub runbook: Option<Runbook>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -566,6 +588,10 @@ impl Definition {
 
     pub fn channels(&self) -> &[ChannelId] {
         &self.0.channels
+    }
+
+    pub fn runbook(&self) -> Option<&Runbook> {
+        self.0.runbook.as_ref()
     }
 
     pub fn mentions(&self) -> &Mentions {
@@ -840,5 +866,24 @@ impl Destination {
             Self::Email(list) => list.target(),
             Self::Webhook(url) | Self::Chat(_, url, _) => url.as_str().to_owned(),
         }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Runbook(Box<str>);
+
+impl Runbook {
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<&str> for Runbook {
+    type Error = BadRule;
+
+    fn try_from(written: &str) -> Result<Self, BadRule> {
+        bounded(written, MAX_RUNBOOK_BYTES)
+            .map(Self)
+            .map_err(|max| BadRule::Runbook { max })
     }
 }

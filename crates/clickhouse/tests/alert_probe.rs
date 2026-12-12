@@ -624,6 +624,7 @@ async fn spec_l2_1_an_error_rate_rule_goes_pending_then_firing_then_back_to_ok()
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: traces(Some("checkout"), None, TraceMeasure::ErrorRate),
                 condition: Condition::new(Comparison::Above, 5.0).expect("a threshold"),
                 window_secs: 300,
@@ -743,6 +744,7 @@ async fn spec_l2_4_an_incident_declared_from_a_firing_alert_hears_of_its_recover
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: traces(Some("checkout"), None, TraceMeasure::ErrorRate),
                 condition: Condition::new(Comparison::Above, 5.0).expect("a threshold"),
                 window_secs: 300,
@@ -1244,6 +1246,7 @@ async fn spec_l3_5_a_firing_rule_stores_the_culprits_on_its_event() {
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: traces(Some("checkout"), None, TraceMeasure::ErrorRate),
                 condition: Condition::new(Comparison::Above, 5.0).expect("a threshold"),
                 window_secs: 3_600,
@@ -1474,6 +1477,7 @@ async fn spec_l4_4_a_cost_rule_fires_when_the_priced_calls_cross_ten_dollars_and
             project: None,
             enabled: true,
             definition: Definition::new(DefinitionParts {
+                runbook: None,
                 signal: spend_signal(
                     ferristrace_domain::LlmMeasure::Cost,
                     ferristrace_domain::LlmGroup::Feature,

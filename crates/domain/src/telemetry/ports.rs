@@ -159,6 +159,12 @@ pub trait UsageReader {
     fn used(&self, tenant: TenantId) -> impl Future<Output = DecompressedBytes> + Send;
 }
 
+impl UsageReader for Unmetered {
+    async fn used(&self, _tenant: TenantId) -> DecompressedBytes {
+        DecompressedBytes::default()
+    }
+}
+
 impl<T: UsageReader + Sync> UsageReader for &T {
     fn used(&self, tenant: TenantId) -> impl Future<Output = DecompressedBytes> + Send {
         (*self).used(tenant)

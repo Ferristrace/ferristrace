@@ -14,8 +14,8 @@ use ferristrace_domain::testing::Notebook;
 use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Dashboard, DashboardCreation, DashboardFile,
     DashboardId, DashboardSaving, DashboardScope, DashboardStore, DashboardSummary, IssuedKey,
-    KeyId, KeyName, KeyScopes, Membership, Memberships, NoPhotos, OrgRole, PanelReader, ProjectId,
-    ReadGrant, Session, SessionError, SessionStore, SessionToken, StoreError, TenantId,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Membership, Memberships, NoPhotos, OrgRole, PanelReader,
+    ProjectId, ReadGrant, Session, SessionError, SessionStore, SessionToken, StoreError, TenantId,
     UnixSeconds, WhoamiError, Window,
 };
 use serde_json::{Value, json};
@@ -99,6 +99,7 @@ impl ApiKeys for Keys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }

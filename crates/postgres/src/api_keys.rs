@@ -1,8 +1,8 @@
 use ferristrace_application::repository;
 use ferristrace_domain::{
     AccountId, AgentId, ApiKey, ApiKeys, ApiSecret, AuditEntry, AuditTrail, Clock, IssuedKey,
-    KeyId, KeyName, KeyScope, KeyScopes, ProjectId, ReadGrant, RegisteredAgent, StoreError,
-    TenantId,
+    KeyExpiries, KeyExpiry, KeyId, KeyName, KeyScope, KeyScopes, ProjectId, ReadGrant,
+    RegisteredAgent, StoreError, TenantId,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -57,6 +57,7 @@ fn read_key(row: &PgRow) -> Result<ApiKey, StoreError> {
         created_at_unix_nanos: nanos(row.get("created_at")),
         created_by: row.get::<Option<Uuid>, _>("created_by").map(AccountId::new),
         last_used_at_unix_nanos: row.get::<Option<i64>, _>("last_used_at").map(nanos),
+        expires_at_unix_nanos: row.get::<Option<i64>, _>("expires_at").map(nanos),
     })
 }
 
@@ -66,7 +67,7 @@ impl<C: Clock + Clone + Send + Sync> ApiKeys for PostgresApiKeys<C> {
         let rows = sqlx::query(
             "SELECT id AS id, project_id AS project_id, name AS name, prefix AS prefix, \
              scopes AS scopes, created_at AS created_at, created_by AS created_by, \
-             last_used_at AS last_used_at \
+             last_used_at AS last_used_at, expires_at AS expires_at \
              FROM api_keys WHERE org_id = $1 AND revoked_at IS NULL \
              ORDER BY created_at DESC, prefix",
         )
@@ -84,8 +85,11 @@ impl<C: Clock + Clone + Send + Sync> ApiKeys for PostgresApiKeys<C> {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         let mut tx = self.tx.lock().await;
+        let expires_at =
+            expiry.map(|expiry| i64::try_from(expiry.unix_nanos()).unwrap_or(i64::MAX));
         let spelled: Vec<&str> = scopes
             .as_slice()
             .iter()
@@ -99,6 +103,7 @@ impl<C: Clock + Clone + Send + Sync> ApiKeys for PostgresApiKeys<C> {
                 name: name.as_str(),
                 scopes: &spelled,
                 by: Some(by.as_uuid()),
+                expires_at,
             },
         )
         .await
@@ -113,6 +118,7 @@ impl<C: Clock + Clone + Send + Sync> ApiKeys for PostgresApiKeys<C> {
                 created_at_unix_nanos: nanos(minted.created_at),
                 created_by: Some(by),
                 last_used_at_unix_nanos: None,
+                expires_at_unix_nanos: expiry.map(KeyExpiry::unix_nanos),
             },
             secret: ApiSecret::from_plaintext(&minted.plaintext),
         })
@@ -142,10 +148,12 @@ impl<C: Clock + Clone + Send + Sync> ApiKeys for PostgresApiKeys<C> {
             "SELECT id AS id, org_id AS org_id, project_id AS project_id, \
              secret_digest AS secret_digest, last_used_at AS last_used_at \
              FROM api_keys \
-             WHERE prefix = $1 AND revoked_at IS NULL AND $2 = ANY(scopes)",
+             WHERE prefix = $1 AND revoked_at IS NULL AND $2 = ANY(scopes) \
+             AND (expires_at IS NULL OR expires_at > $3)",
         )
         .bind(prefix)
         .bind(KeyScope::Read.as_str())
+        .bind(to_nanos(self.clock.now()))
         .fetch_optional(&mut **tx)
         .await
         .map_err(unreachable("look a key up"))?;
@@ -186,5 +194,26 @@ impl<C: Clock + Clone + Send + Sync> ApiKeys for PostgresApiKeys<C> {
     ) -> Result<(), StoreError> {
         touch_on(&self.tx, &self.clock, org, agent).await?;
         self.trail.record(entry).await
+    }
+}
+
+impl<C: Clock + Clone + Send + Sync> KeyExpiries for PostgresApiKeys<C> {
+    async fn soonest_expiry(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        let mut tx = self.tx.lock().await;
+        let soonest: Option<i64> = sqlx::query_scalar(
+            "SELECT min(expires_at) FROM api_keys \
+             WHERE org_id = $1 AND revoked_at IS NULL \
+             AND ($2::uuid IS NULL OR project_id = $2 OR project_id IS NULL)",
+        )
+        .bind(org.as_uuid())
+        .bind(project.map(ProjectId::as_uuid))
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(unreachable("read the soonest key expiry"))?;
+        Ok(soonest.map(nanos))
     }
 }

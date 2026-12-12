@@ -85,6 +85,7 @@ async fn a_rule(pg: &Postgres<FixedClock>, org: TenantId, by: AccountId, service
                 project: None,
                 enabled: true,
                 definition: Definition::new(DefinitionParts {
+                    runbook: None,
                     signal: Signal::Traces(TraceSignal {
                         service: Some(service.into()),
                         operation: None,

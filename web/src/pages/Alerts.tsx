@@ -117,7 +117,7 @@ function RuleRow({ rule, project, notifies, mayChange, busy, onOpen, onToggle }:
       <Td className="whitespace-normal py-2">
         <div className="flex flex-col gap-0.5">
           <button type="button" onClick={onOpen} className="w-fit cursor-pointer border-0 bg-transparent p-0 text-left text-control font-semibold text-accent-text hover:underline focus-visible:outline-2 focus-visible:outline-ring">{rule.name}</button>
-          <span className="text-caption text-muted-foreground"><span className="font-mono">{conditionOf(rule)}</span> · {scopeOf(rule.signal)}</span>
+          <span className="text-caption text-muted-foreground"><span className="font-mono">{conditionOf(rule)}</span> · {scopeOf(rule.signal, rule.project)}</span>
         </div>
       </Td>
       <Td><Badge variant="outline">{rule.signal.kind}</Badge></Td>

@@ -15,8 +15,8 @@ use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, Action, Actor, AgentEnrolment, AgentId, AgentScope, AgentScopes, AgentToken,
     AgentTokens, Agents, ApiKey, ApiKeys, ApiSecret, Assigned, AuditEntry, AuditTrail, Counted,
-    Created, Delegation, Fingerprint, IssueFilter, IssueReader, IssuedKey, KeyId, KeyName,
-    KeyScopes, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId,
+    Created, Delegation, Fingerprint, IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId,
+    KeyName, KeyScopes, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId,
     ProjectName, Projects, ReadGrant, RegisteredAgent, Renamed, ServiceEdge, ServiceFilter,
     ServiceSeries, ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span,
     SpanCursor, SpanPage, SpanPages, SpanReader, StoreError, TeamId, TenantId, TokenRefusal,
@@ -310,6 +310,18 @@ impl SpanReader for Looked {
     }
 }
 
+impl ferristrace_domain::NewIssues for Looked {
+    async fn first_seen(
+        &self,
+        _tenant: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: Option<&str>,
+        _window: ferristrace_domain::Window,
+    ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
+    }
+}
+
 impl IssueReader for Looked {
     async fn issues(
         &self,
@@ -433,6 +445,7 @@ impl ApiKeys for Book {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }

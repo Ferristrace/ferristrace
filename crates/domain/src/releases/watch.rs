@@ -34,10 +34,17 @@ fn services_named(signal: &Signal) -> Option<Vec<&str>> {
     match signal {
         Signal::Traces(traces) => traces.service.as_deref().map(|service| vec![service]),
         Signal::Silence(silence) => Some(vec![&*silence.service]),
+        Signal::Exceptions(exceptions) => {
+            exceptions.service.as_deref().map(|service| vec![service])
+        }
         Signal::Logs(logs) if !logs.services.is_empty() => {
             Some(logs.services.iter().map(AsRef::as_ref).collect())
         }
-        Signal::Logs(_) | Signal::Metrics(_) | Signal::Llm(_) => None,
+        Signal::Logs(_)
+        | Signal::Metrics(_)
+        | Signal::Llm(_)
+        | Signal::Quota
+        | Signal::KeyExpiry => None,
     }
 }
 

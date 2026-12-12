@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardHeader, CardKind, CardTitle } from '@/components/ui/card'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
-import { Field, Input, NativeSelect } from '@/components/ui/input'
+import { Field, Input, NativeSelect, Textarea } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { Alert } from '@/components/ui/misc'
 import { MetricChart } from '@/components/ft/MetricChart'
@@ -16,6 +16,7 @@ import {
   LOG_SEVERITIES,
   NO_DATA,
   OPS,
+  RUNBOOK_MAX_BYTES,
   SEVERITIES,
   TRACE_MEASURES,
   useChannels,
@@ -41,6 +42,9 @@ const KINDS: { value: SignalKind; label: string }[] = [
   { value: 'metrics', label: 'Metrics' },
   { value: 'llm', label: 'LLM spend' },
   { value: 'silence', label: 'Silence' },
+  { value: 'exceptions', label: 'New exception' },
+  { value: 'quota', label: 'Quota' },
+  { value: 'key_expiry', label: 'Key expiry' },
 ]
 
 const HOUR_MS = 3_600_000
@@ -78,7 +82,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
     if (form.kind === 'metrics' && !allowed.includes(form.aggregation)) setForm((was) => ({ ...was, aggregation: allowed[0] }))
   }, [allowed, form.kind, form.aggregation])
   const built = definitionFrom(form)
-  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
+  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.kind === 'exceptions' ? 'groups' : form.kind === 'quota' ? '%' : form.kind === 'key_expiry' ? 'days' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
   const saving = create.isPending || update.isPending
 
   const toggle = <T,>(held: T[], one: T) => (held.includes(one) ? held.filter((x) => x !== one) : [...held, one])
@@ -106,12 +110,14 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
         <form className="flex flex-col gap-4" onSubmit={(e) => { e.preventDefault(); save() }}>
           <div className="flex flex-wrap gap-3">
             <Field label="Name" htmlFor="ar-n" className="flex-[2_1_260px]"><Input id="ar-n" value={form.name} onChange={(e) => set({ name: e.target.value })} autoFocus /></Field>
-            <Field label="Project" htmlFor="ar-p" className="flex-[1_1_180px]">
-              <NativeSelect id="ar-p" value={form.project} onChange={(e) => set({ project: e.target.value })}>
-                <option value="">All projects</option>
-                {projects.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
-              </NativeSelect>
-            </Field>
+            {form.kind === 'quota' ? null : (
+              <Field label="Project" htmlFor="ar-p" className="flex-[1_1_180px]">
+                <NativeSelect id="ar-p" value={form.project} onChange={(e) => set({ project: e.target.value })}>
+                  <option value="">All projects</option>
+                  {projects.map((one) => <option key={one.id} value={one.id}>{one.name}</option>)}
+                </NativeSelect>
+              </Field>
+            )}
           </div>
 
           <Field label="Signal"><div><Segmented label="Signal" value={form.kind} onChange={(kind) => set(kindChange(kind))} options={KINDS} /></div></Field>
@@ -145,6 +151,26 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
                 </NativeSelect>
               </Field>
             </div>
+          ) : null}
+
+          {form.kind === 'exceptions' ? (
+            <div className="flex flex-wrap gap-3">
+              <Field label="Service" htmlFor="ar-xs" hint="Fires when an exception group is seen for the first time." className="flex-[1_1_160px]">
+                <NativeSelect id="ar-xs" value={form.service} onChange={(e) => set({ service: e.target.value })}>
+                  <option value="">Any service</option>
+                  {form.service && !names.includes(form.service) ? <option value={form.service}>{form.service}</option> : null}
+                  {names.map((one) => <option key={one} value={one}>{one}</option>)}
+                </NativeSelect>
+              </Field>
+            </div>
+          ) : null}
+
+          {form.kind === 'quota' ? (
+            <p className="m-0 text-control text-muted-foreground">Fires when the organisation has used this share of its monthly ingest allowance.</p>
+          ) : null}
+
+          {form.kind === 'key_expiry' ? (
+            <p className="m-0 text-control text-muted-foreground">Fires when the soonest expiry among the live api keys of the project, or of the organisation with no project, is this many days away or less. An expired key keeps it firing until the key is revoked.</p>
           ) : null}
 
           {form.kind === 'logs' ? (
@@ -216,7 +242,9 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
                 {unit ? <span className="text-control text-muted-foreground">{unit}</span> : null}
               </div>
             </Field>
-            <Field label="Window (min)" htmlFor="ar-w" className="w-28"><Input id="ar-w" mono inputMode="decimal" value={form.windowMin} onChange={(e) => set({ windowMin: e.target.value })} /></Field>
+            {form.kind === 'quota' || form.kind === 'key_expiry' ? null : (
+              <Field label="Window (min)" htmlFor="ar-w" className="w-28"><Input id="ar-w" mono inputMode="decimal" value={form.windowMin} onChange={(e) => set({ windowMin: e.target.value })} /></Field>
+            )}
             <Field label="Pending (min)" htmlFor="ar-pd" className="w-28"><Input id="ar-pd" mono inputMode="decimal" value={form.pendingMin} onChange={(e) => set({ pendingMin: e.target.value })} /></Field>
           </div>
 
@@ -259,6 +287,10 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
             </div>
             <span className="text-caption text-muted-foreground">Pinged when the rule starts firing, in every Slack and Discord channel it uses (each keeps the ids of its own service), on top of the pings set on the channel itself. Never @everyone.</span>
           </fieldset>
+
+          <Field label="Runbook" htmlFor="ar-rb" hint={`What to do when it fires, in Markdown or as a link. Sent with every notification except the resolution, and shown on the incident it opens. At most ${RUNBOOK_MAX_BYTES} bytes.`}>
+            <Textarea id="ar-rb" rows={5} value={form.runbook} onChange={(e) => set({ runbook: e.target.value })} placeholder={'1. Check the checkout dashboard.\n2. Roll back the last deploy.\nhttps://wiki.example.com/runbooks/checkout'} className="font-mono text-[12.5px]" />
+          </Field>
 
           <Card>
             <CardHeader className="flex-wrap">

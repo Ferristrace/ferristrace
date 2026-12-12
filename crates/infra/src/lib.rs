@@ -1,5 +1,6 @@
 mod chat;
 mod clock;
+mod digest_mail;
 mod directory;
 mod jwks;
 mod mail;
@@ -11,6 +12,7 @@ mod usage;
 mod webhook;
 
 pub use clock::{FixedClock, SystemClock};
+pub use digest_mail::{DigestLinks, digest_html, digest_subject, digest_text, usage_line};
 pub use directory::StaticDirectory;
 pub use jwks::{JwksError, JwksSettings, JwksVerifier};
 pub use mail::{

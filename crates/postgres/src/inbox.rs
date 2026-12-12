@@ -1,9 +1,11 @@
 use std::collections::BTreeMap;
 
 use ferristrace_application::repository;
+use ferristrace_domain::digest::{Claim, Reader};
 use ferristrace_domain::{
-    AccountId, Channels, InboxItem, InboxItemDraft, InboxItemId, InboxItemKind, InboxStore, KINDS,
-    NotificationPreferences, NotificationSettings, StoreError, TenantId,
+    AccountId, Channels, DigestBook, Email, InboxItem, InboxItemDraft, InboxItemId, InboxItemKind,
+    InboxStore, KINDS, NotificationPreferences, NotificationSettings, Settlement, StoreError,
+    TenantId,
 };
 use serde_json::{Map, Value, json};
 use sqlx::Row;
@@ -254,6 +256,89 @@ impl NotificationSettings for PostgresInbox {
         .execute(&mut **tx)
         .await
         .map_err(unreachable("keep notification preferences"))?;
+        Ok(())
+    }
+}
+
+fn read_reader(row: &PgRow) -> Result<Reader, StoreError> {
+    let email: String = row.get("email");
+    let org_name: String = row.get("org_name");
+    Ok(Reader {
+        account: AccountId::new(row.get("account_id")),
+        email: Email::try_from(email.as_str()).map_err(|_| refused("email"))?,
+        org: TenantId::new(row.get("org_id")),
+        org_name: org_name.into(),
+        timezone: row.get::<Option<String>, _>("timezone").map(Into::into),
+    })
+}
+
+fn stored_ms(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+impl DigestBook for PostgresInbox {
+    async fn readers(&self) -> Result<Vec<Reader>, StoreError> {
+        let mut tx = self.tx.lock().await;
+        let rows = sqlx::query(
+            "SELECT a.id AS account_id, a.email, m.org_id, o.name AS org_name, \
+             COALESCE(a.timezone, o.timezone) AS timezone \
+             FROM accounts a \
+             JOIN org_members m ON m.account_id = a.id \
+             JOIN orgs o ON o.id = m.org_id \
+             WHERE a.notify_weekly_digest IS TRUE AND a.notify_email_enabled IS NOT FALSE \
+             ORDER BY a.id, m.org_id",
+        )
+        .fetch_all(&mut **tx)
+        .await
+        .map_err(unreachable("list the weekly digest readers"))?;
+        rows.iter().map(read_reader).collect()
+    }
+
+    async fn claim(&self, claim: &Claim, now_ms: u64) -> Result<Option<u32>, StoreError> {
+        let mut tx = self.tx.lock().await;
+        let attempts: Option<i32> = sqlx::query_scalar(
+            "INSERT INTO weekly_digests (account_id, org_id, week, retry_at_ms) \
+             VALUES ($1, $2, $3::date, $4) \
+             ON CONFLICT (account_id, org_id, week) DO UPDATE \
+             SET retry_at_ms = weekly_digests.retry_at_ms \
+             WHERE weekly_digests.retry_at_ms <= EXCLUDED.retry_at_ms \
+             RETURNING attempts",
+        )
+        .bind(claim.account.as_uuid())
+        .bind(claim.org.as_uuid())
+        .bind(claim.week.to_string())
+        .bind(stored_ms(now_ms))
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(unreachable("claim a weekly digest"))?;
+        Ok(attempts.map(|attempts| u32::try_from(attempts).unwrap_or_default()))
+    }
+
+    async fn settle(
+        &self,
+        claim: &Claim,
+        attempts: u32,
+        settlement: &Settlement,
+    ) -> Result<(), StoreError> {
+        let (retry_at_ms, error) = match settlement {
+            Settlement::Sent => (None, None),
+            Settlement::Retry { next_at_ms, error } => (Some(stored_ms(*next_at_ms)), Some(error)),
+            Settlement::Abandoned { error } => (None, Some(error)),
+        };
+        let mut tx = self.tx.lock().await;
+        sqlx::query(
+            "UPDATE weekly_digests SET attempts = $4, retry_at_ms = $5, last_error = $6 \
+             WHERE account_id = $1 AND org_id = $2 AND week = $3::date",
+        )
+        .bind(claim.account.as_uuid())
+        .bind(claim.org.as_uuid())
+        .bind(claim.week.to_string())
+        .bind(i32::try_from(attempts).unwrap_or(i32::MAX))
+        .bind(retry_at_ms)
+        .bind(error.map(AsRef::<str>::as_ref))
+        .execute(&mut **tx)
+        .await
+        .map_err(unreachable("settle a weekly digest"))?;
         Ok(())
     }
 }

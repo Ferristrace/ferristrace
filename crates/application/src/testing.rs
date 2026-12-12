@@ -10,16 +10,16 @@ use ferristrace_domain::{
     Buckets, CallPage, CallQuery, Carried, CheckoutUrl, Clock, ClusterFilter, ClusterReader,
     ClusterSnapshot, Counted, CustomerRef, DecompressedBytes, DeliveryError, Deploy, DeployFeed,
     Deployed, Device, Dispatch, Email, EmailList, Fingerprint, GatewayError, InfraFilter,
-    InfraReader, IngestKey, IssueFilter, IssueReader, IssuedKey, KeyId, KeyName, KeyScopes, Letter,
-    LlmReader, LogBucket, LogPage, LogQuery, LogReader, LogRecord, LogSink, Metric,
-    MetricDescriptor, MetricKind, MetricQuery, MetricReader, MetricSink, Occurrence, PageDispatch,
-    PageSize, PortalUrl, PriceRef, ProjectId, PushRefused, Pusher, QuotaPolicy, ReadGrant, Release,
-    ReleaseDetail, ReleaseFilter, ReleaseReader, Resource, Scope, SeenModel, SeriesSet,
-    ServiceEdge, ServiceFilter, ServiceSeries, ServiceSummary, SessionToken, SinkError, Span,
-    SpanCursor, SpanPage, SpanPages, SpanReader, SpanSink, SpendQuery, SpendRead, StatusMailer,
-    StoreError, TenantDirectory, TenantId, TokenRefusal, TraceFilter, TraceId, TraceSummary,
-    UnixSeconds, UnknownKey, UsageMeter, UsageReader, UserRefusal, UserTokens, VerifiedToken,
-    WebhookError, WebhookEvent, WebhookSecret, WebhookSender, WebhookUrl, Window,
+    InfraReader, IngestKey, IssueFilter, IssueReader, IssuedKey, KeyExpiries, KeyExpiry, KeyId,
+    KeyName, KeyScopes, Letter, LlmReader, LogBucket, LogPage, LogQuery, LogReader, LogRecord,
+    LogSink, Metric, MetricDescriptor, MetricKind, MetricQuery, MetricReader, MetricSink,
+    Occurrence, PageDispatch, PageSize, PortalUrl, PriceRef, ProjectId, PushRefused, Pusher,
+    QuotaPolicy, ReadGrant, Release, ReleaseDetail, ReleaseFilter, ReleaseReader, Resource, Scope,
+    SeenModel, SeriesSet, ServiceEdge, ServiceFilter, ServiceSeries, ServiceSummary, SessionToken,
+    SinkError, Span, SpanCursor, SpanPage, SpanPages, SpanReader, SpanSink, SpendQuery, SpendRead,
+    StatusMailer, StoreError, TenantDirectory, TenantId, TokenRefusal, TraceFilter, TraceId,
+    TraceSummary, UnixSeconds, UnknownKey, UsageMeter, UsageReader, UserRefusal, UserTokens,
+    VerifiedToken, WebhookError, WebhookEvent, WebhookSecret, WebhookSender, WebhookUrl, Window,
 };
 
 use crate::registry::{Settle, UnitOfWork};
@@ -146,6 +146,18 @@ impl ferristrace_domain::ServicePulse for Inert {
         _window: ferristrace_domain::Window,
     ) -> Result<u64, StoreError> {
         Ok(0)
+    }
+}
+
+impl ferristrace_domain::NewIssues for Inert {
+    async fn first_seen(
+        &self,
+        _tenant: TenantId,
+        _project: Option<ProjectId>,
+        _service: Option<&str>,
+        _window: ferristrace_domain::Window,
+    ) -> Result<Vec<ferristrace_domain::Counted>, StoreError> {
+        Ok(Vec::new())
     }
 }
 
@@ -474,6 +486,7 @@ impl ApiKeys for Inert {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -505,5 +518,15 @@ impl AuditTrail for Inert {
         _page: PageSize,
     ) -> Result<AuditPage, StoreError> {
         Ok(AuditPage::default())
+    }
+}
+
+impl KeyExpiries for Inert {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
     }
 }

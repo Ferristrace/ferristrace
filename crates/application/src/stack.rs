@@ -1,12 +1,12 @@
 use ferristrace_domain::{
     AckKey, AgentTokens, AlertMailer, BillingGateway, Clock, ClusterReader, CulpritReader,
     DeployFeed, ESCALATE_AFTER_SECS, InfraReader, IssueReader, LinkKey, LlmReader, LogReader,
-    LogSink, MetricReader, MetricSink, Photos, PlacementReader, Pusher, QuotaPolicy, ReleaseReader,
-    ServicePulse, SpanPages, SpanReader, SpanSink, StatusMailer, TenantDirectory, UsageMeter,
-    UsageReader, UserTokens, WebhookSender,
+    LogSink, MetricReader, MetricSink, NewIssues, Photos, PlacementReader, Pusher, QuotaPolicy,
+    ReleaseReader, ServicePulse, SpanPages, SpanReader, SpanSink, StatusMailer, TenantDirectory,
+    UsageMeter, UsageReader, UserTokens, WebhookSender,
 };
 
-use ferristrace_domain::telemetry::PriceList;
+use ferristrace_domain::telemetry::{Allowances, PriceList};
 
 use crate::registry::UnitOfWork;
 
@@ -24,7 +24,14 @@ pub trait Stack: Send + Sync + 'static {
         + Send
         + Sync
         + 'static;
-    type IssueStore: IssueReader + ReleaseReader + LlmReader + DeployFeed + Send + Sync + 'static;
+    type IssueStore: IssueReader
+        + NewIssues
+        + ReleaseReader
+        + LlmReader
+        + DeployFeed
+        + Send
+        + Sync
+        + 'static;
     type LogStore: LogReader + CulpritReader + Send + Sync + 'static;
     type MetricStore: MetricReader + ClusterReader + InfraReader + Send + Sync + 'static;
     type Meter: UsageMeter + UsageReader + Send + Sync + 'static;
@@ -72,6 +79,7 @@ pub struct Ferristrace<S: Stack> {
     pub(crate) status_key: Option<LinkKey>,
     pub(crate) escalate_after_secs: u64,
     pub(crate) prices: Option<PriceList>,
+    pub(crate) allowances: Option<Allowances>,
 }
 
 impl<S: Stack> Ferristrace<S> {
@@ -106,6 +114,12 @@ impl<S: Stack> Ferristrace<S> {
     }
 
     #[must_use]
+    pub fn with_allowances(mut self, allowances: Option<Allowances>) -> Self {
+        self.allowances = allowances;
+        self
+    }
+
+    #[must_use]
     pub fn escalating_after(mut self, secs: u64) -> Self {
         self.escalate_after_secs = secs;
         self
@@ -131,6 +145,7 @@ impl<S: Stack> Ferristrace<S> {
             status_key: None,
             escalate_after_secs: ESCALATE_AFTER_SECS,
             prices: None,
+            allowances: None,
         }
     }
 }

@@ -16,6 +16,7 @@ export type ApiKey = {
   created_at_ms: number
   created_by: string | null
   last_used_at_ms: number | null
+  expires_at_ms: number | null
 }
 
 export type IssuedKey = { key: ApiKey; secret: string }
@@ -47,7 +48,7 @@ function useRefreshing<T, R>(send: (org: string, asked: T) => Promise<R>) {
 }
 
 export const useIssueKey = () =>
-  useRefreshing<{ name: string; scopes: KeyScope[]; project: string | null }, IssuedKey>(async (org, asked) =>
+  useRefreshing<{ name: string; scopes: KeyScope[]; project: string | null; expires_at_ms?: number }, IssuedKey>(async (org, asked) =>
     json(await post(`/api/orgs/${org}/keys`, asked)),
   )
 
@@ -55,6 +56,24 @@ export const useRevokeKey = () =>
   useRefreshing<string, void>(async (org, id) => {
     await del(`/api/orgs/${org}/keys/${id}`)
   })
+
+export function expiryEndOfDay(day: string): number | null {
+  const found = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day)
+  if (!found) return null
+  const [year, month, date] = [Number(found[1]), Number(found[2]), Number(found[3])]
+  const end = new Date(year, month - 1, date, 23, 59, 59, 999)
+  if (end.getFullYear() !== year || end.getMonth() !== month - 1 || end.getDate() !== date) return null
+  return end.getTime()
+}
+
+export function expiryProblem(day: string, now: number): string | null {
+  if (day === '') return null
+  const at = expiryEndOfDay(day)
+  if (at === null) return 'the expiry is not a valid date'
+  return at <= now ? 'the expiry must be in the future' : null
+}
+
+export const keyExpired = (key: Pick<ApiKey, 'expires_at_ms'>, now: number) => key.expires_at_ms !== null && key.expires_at_ms <= now
 
 export const KEY_NAME_MAX_BYTES = 64
 

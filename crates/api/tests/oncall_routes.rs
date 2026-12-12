@@ -14,11 +14,12 @@ use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, AckClaim, AckKey, Action, Actor, AgentId, AgentScope, AgentScopes, AgentToken,
     AgentTokens, ApiKey, ApiKeys, ApiSecret, Assigned, AuditEntry, AuditTrail, Created, Day,
-    Delegation, Handoff, IncidentId, IssuedKey, KeyId, KeyName, KeyScopes, Membership, Memberships,
-    NoPhotos, OrgRole, PageSource, Paging, Project, ProjectId, ProjectName, Projects, ReadGrant,
-    RegisteredAgent, Renamed, Rotation, RotationLength, Schedule, ScheduleId, ScheduleName,
-    Session, SessionError, SessionStore, SessionToken, StoreError, TargetKind, TeamId, TenantId,
-    TimeOfDay, Timezone, TokenRefusal, UnixSeconds, VerifiedToken, Weekday, WhoamiError,
+    Delegation, Handoff, IncidentId, IssuedKey, KeyExpiries, KeyExpiry, KeyId, KeyName, KeyScopes,
+    Membership, Memberships, NoPhotos, OrgRole, PageSource, Paging, Project, ProjectId,
+    ProjectName, Projects, ReadGrant, RegisteredAgent, Renamed, Rotation, RotationLength, Schedule,
+    ScheduleId, ScheduleName, Session, SessionError, SessionStore, SessionToken, StoreError,
+    TargetKind, TeamId, TenantId, TimeOfDay, Timezone, TokenRefusal, UnixSeconds, VerifiedToken,
+    Weekday, WhoamiError,
 };
 use ferristrace_infra::FixedClock;
 use serde_json::{Value, json};
@@ -164,6 +165,7 @@ impl ApiKeys for OneKey {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -1124,6 +1126,7 @@ async fn spec_l2_5_a_firing_alert_pages_escalates_and_stops_once_acknowledged() 
             project: None,
             enabled: true,
             definition: ferristrace_domain::Definition::new(ferristrace_domain::DefinitionParts {
+                runbook: None,
                 signal: ferristrace_domain::Signal::Traces(ferristrace_domain::TraceSignal {
                     service: Some("checkout".into()),
                     operation: None,
@@ -1481,4 +1484,14 @@ async fn oncall_now_without_an_email_lists_every_schedule_with_who_is_on_call() 
     assert_eq!(by_agent, listed);
     assert_eq!(foreign, StatusCode::NOT_FOUND);
     assert!(harness.actions().contains(&Action::AgentRead));
+}
+
+impl KeyExpiries for OneKey {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
+    }
 }

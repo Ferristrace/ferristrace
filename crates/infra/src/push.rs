@@ -255,6 +255,7 @@ mod tests {
             step,
             at_ms: 1,
             ack: ack.map(Into::into),
+            runbook: None,
         }
     }
 

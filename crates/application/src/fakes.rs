@@ -5,11 +5,12 @@ use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Assigned, AuditEntry, AuditFilter, AuditPage,
     AuditTrail, ControlPlane, Created, Dashboard, DashboardCreation, DashboardDoc, DashboardFile,
     DashboardId, DashboardName, DashboardSaving, DashboardScope, DashboardStore, DashboardSummary,
-    DashboardTags, Email, ExportSource, Fingerprint, IssueDecisions, IssuedKey, KeyId, KeyName,
-    KeyScopes, Membership, Memberships, Minted, NoPhotos, OrgName, OrgRole, Organisation, Orgs,
-    PageSize, Portrait, Project, ProjectId, ProjectName, Projects, ProvisionError, ReadGrant,
-    Recorded, Renamed, RetentionDays, Revoked, Session, SessionError, SessionStore, SessionSwitch,
-    SessionToken, Snapshot, Status, StoreError, TeamId, TenantId, UnixSeconds,
+    DashboardTags, Email, ExportSource, Fingerprint, IssueDecisions, IssuedKey, KeyExpiries,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Membership, Memberships, Minted, NoPhotos, OrgName,
+    OrgRole, Organisation, Orgs, PageSize, Portrait, Project, ProjectId, ProjectName, Projects,
+    ProvisionError, ReadGrant, Recorded, Renamed, RetentionDays, Revoked, Session, SessionError,
+    SessionStore, SessionSwitch, SessionToken, Snapshot, Status, StoreError, TeamId, TenantId,
+    UnixSeconds,
 };
 use uuid::Uuid;
 
@@ -401,6 +402,7 @@ impl ApiKeys for FakeApiKeys {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         self.handle.write();
         Ok(IssuedKey {
@@ -413,6 +415,7 @@ impl ApiKeys for FakeApiKeys {
                 created_at_unix_nanos: 0,
                 created_by: Some(by),
                 last_used_at_unix_nanos: None,
+                expires_at_unix_nanos: expiry.map(KeyExpiry::unix_nanos),
             },
             secret: ApiSecret::from_plaintext("ft_live_000000000004.secret"),
         })
@@ -579,5 +582,15 @@ impl DashboardStore for FakeDashboards {
     async fn delete(&self, _scope: DashboardScope, _id: DashboardId) -> Result<bool, StoreError> {
         self.handle.write();
         Ok(true)
+    }
+}
+
+impl KeyExpiries for FakeApiKeys {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
     }
 }
