@@ -45,6 +45,40 @@ impl<T: IssueReader + Sync> IssueReader for &T {
     }
 }
 
+pub trait NewIssues {
+    fn first_seen(
+        &self,
+        tenant: TenantId,
+        project: Option<ProjectId>,
+        service: Option<&str>,
+        window: Window,
+    ) -> impl Future<Output = Result<Vec<Counted>, StoreError>> + Send;
+}
+
+impl<T: NewIssues + Sync> NewIssues for &T {
+    fn first_seen(
+        &self,
+        tenant: TenantId,
+        project: Option<ProjectId>,
+        service: Option<&str>,
+        window: Window,
+    ) -> impl Future<Output = Result<Vec<Counted>, StoreError>> + Send {
+        (*self).first_seen(tenant, project, service, window)
+    }
+}
+
+impl<T: NewIssues + Send + Sync> NewIssues for std::sync::Arc<T> {
+    fn first_seen(
+        &self,
+        tenant: TenantId,
+        project: Option<ProjectId>,
+        service: Option<&str>,
+        window: Window,
+    ) -> impl Future<Output = Result<Vec<Counted>, StoreError>> + Send {
+        self.as_ref().first_seen(tenant, project, service, window)
+    }
+}
+
 pub trait IssueDecisions {
     fn read_many(
         &self,

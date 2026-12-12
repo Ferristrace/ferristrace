@@ -2,8 +2,8 @@ use ferristrace_domain::{
     AccountId, AlertRules, AlertSeverity, AlertStatus, BucketTotals, CallPage, CallQuery,
     Comparison, Condition, Definition, DefinitionParts, Evaluator, Followers, GroupBy,
     GroupLatency, Labels, LlmGroup, LlmMeasure, LlmReader, LlmSignal, ModelPattern, ModelPrices,
-    NoDataPolicy, Paging, PriceDraft, Provider, Rates, RuleDraft, RuleName, SeenModel, Signal,
-    SpendQuery, SpendRead, StoreError, TenantId, Tick, UnixSeconds, Window,
+    NewIssues, NoDataPolicy, Paging, PriceDraft, Provider, Rates, RuleDraft, RuleName, SeenModel,
+    Signal, SpendQuery, SpendRead, StoreError, TenantId, Tick, UnixSeconds, Window,
 };
 use std::collections::BTreeMap;
 use uuid::Uuid;
@@ -53,6 +53,18 @@ impl Shelf {
             });
         }
         self
+    }
+}
+
+impl NewIssues for Shelf {
+    async fn first_seen(
+        &self,
+        _tenant: TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: Option<&str>,
+        _window: Window,
+    ) -> Result<Vec<ferristrace_domain::Counted>, StoreError> {
+        Ok(Vec::new())
     }
 }
 

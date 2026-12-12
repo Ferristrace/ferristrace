@@ -4,6 +4,8 @@ mod access;
 mod agents;
 mod alerts;
 #[cfg(test)]
+mod alerts_exceptions_tests;
+#[cfg(test)]
 mod alerts_llm_tests;
 #[cfg(test)]
 mod alerts_silence_tests;

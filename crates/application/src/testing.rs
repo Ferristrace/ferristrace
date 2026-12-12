@@ -149,6 +149,18 @@ impl ferristrace_domain::ServicePulse for Inert {
     }
 }
 
+impl ferristrace_domain::NewIssues for Inert {
+    async fn first_seen(
+        &self,
+        _tenant: TenantId,
+        _project: Option<ProjectId>,
+        _service: Option<&str>,
+        _window: ferristrace_domain::Window,
+    ) -> Result<Vec<ferristrace_domain::Counted>, StoreError> {
+        Ok(Vec::new())
+    }
+}
+
 impl ferristrace_domain::PlacementReader for Inert {
     async fn placements(
         &self,

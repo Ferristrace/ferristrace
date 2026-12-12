@@ -41,6 +41,7 @@ const KINDS: { value: SignalKind; label: string }[] = [
   { value: 'metrics', label: 'Metrics' },
   { value: 'llm', label: 'LLM spend' },
   { value: 'silence', label: 'Silence' },
+  { value: 'exceptions', label: 'New exception' },
 ]
 
 const HOUR_MS = 3_600_000
@@ -78,7 +79,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
     if (form.kind === 'metrics' && !allowed.includes(form.aggregation)) setForm((was) => ({ ...was, aggregation: allowed[0] }))
   }, [allowed, form.kind, form.aggregation])
   const built = definitionFrom(form)
-  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
+  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.kind === 'exceptions' ? 'groups' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
   const saving = create.isPending || update.isPending
 
   const toggle = <T,>(held: T[], one: T) => (held.includes(one) ? held.filter((x) => x !== one) : [...held, one])
@@ -140,6 +141,18 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
               <Field label="Service" htmlFor="ar-ss" hint="Fires when it sent no span, log or metric over the window." className="flex-[1_1_160px]">
                 <NativeSelect id="ar-ss" value={form.service} onChange={(e) => set({ service: e.target.value })}>
                   <option value="">Choose a service</option>
+                  {form.service && !names.includes(form.service) ? <option value={form.service}>{form.service}</option> : null}
+                  {names.map((one) => <option key={one} value={one}>{one}</option>)}
+                </NativeSelect>
+              </Field>
+            </div>
+          ) : null}
+
+          {form.kind === 'exceptions' ? (
+            <div className="flex flex-wrap gap-3">
+              <Field label="Service" htmlFor="ar-xs" hint="Fires when an exception group is seen for the first time." className="flex-[1_1_160px]">
+                <NativeSelect id="ar-xs" value={form.service} onChange={(e) => set({ service: e.target.value })}>
+                  <option value="">Any service</option>
                   {form.service && !names.includes(form.service) ? <option value={form.service}>{form.service}</option> : null}
                   {names.map((one) => <option key={one} value={one}>{one}</option>)}
                 </NativeSelect>

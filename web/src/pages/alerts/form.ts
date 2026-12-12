@@ -93,7 +93,10 @@ const list = (text: string) => text.split(/[,\n]/).map((part) => part.trim()).fi
 
 export const SILENCE_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'windowMin'> = { op: '<', threshold: '1', windowMin: '10' }
 
-export const kindChange = (kind: SignalKind): Partial<Form> => (kind === 'silence' ? { kind, ...SILENCE_DEFAULTS } : { kind })
+export const EXCEPTIONS_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'windowMin'> = { op: '>', threshold: '0', windowMin: '5' }
+
+export const kindChange = (kind: SignalKind): Partial<Form> =>
+  kind === 'silence' ? { kind, ...SILENCE_DEFAULTS } : kind === 'exceptions' ? { kind, ...EXCEPTIONS_DEFAULTS } : { kind }
 
 const minutes = (seconds: number) => String(seconds / 60)
 
@@ -123,6 +126,7 @@ export function formOf(rule: Rule): Form {
     return { ...base, logServices: signal.services.join(', '), logSeverities: signal.severities, logText: signal.q ?? '', logAttrs: signal.attrs.join(', ') }
   }
   if (signal.kind === 'silence') return { ...base, service: signal.service }
+  if (signal.kind === 'exceptions') return { ...base, service: signal.service ?? '' }
   if (signal.kind === 'llm') {
     return {
       ...base,
@@ -183,6 +187,7 @@ function signalOf(form: Form): RuleSignal | string {
     if (!form.service.trim()) return 'Choose a service'
     return { kind: 'silence', service: form.service.trim() }
   }
+  if (form.kind === 'exceptions') return { kind: 'exceptions', service: form.service.trim() || null }
   if (form.kind === 'llm') {
     const filter: LlmFilter = {}
     if (form.llmFeature.trim()) filter.feature = form.llmFeature.trim()

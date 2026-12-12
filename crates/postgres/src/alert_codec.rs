@@ -2,9 +2,9 @@ use std::collections::BTreeMap;
 
 use ferristrace_domain::{
     Aggregation, AlertSeverity, ChannelId, Comparison, Condition, CulpritPod, Culprits, Definition,
-    DefinitionParts, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal,
-    NoDataPolicy, Placement, PlacementName, ProjectId, ScheduleId, Severity, Signal, SilenceSignal,
-    TraceMeasure, TraceSignal, Workload,
+    DefinitionParts, ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
+    MetricSignal, NoDataPolicy, Placement, PlacementName, ProjectId, ScheduleId, Severity, Signal,
+    SilenceSignal, TraceMeasure, TraceSignal, Workload,
 };
 use serde_json::{Map, Value, json};
 use uuid::Uuid;
@@ -120,6 +120,10 @@ fn signal_of(signal: &Signal) -> Value {
             "kind": "silence",
             "service": &*silence.service,
         }),
+        Signal::Exceptions(exceptions) => json!({
+            "kind": "exceptions",
+            "service": text(exceptions.service.as_deref()),
+        }),
     }
 }
 
@@ -230,6 +234,9 @@ fn decode_signal(value: &Value) -> Option<Signal> {
         "llm" => decode_llm(value),
         "silence" => Some(Signal::Silence(SilenceSignal {
             service: string(value, "service")?,
+        })),
+        "exceptions" => Some(Signal::Exceptions(ExceptionSignal {
+            service: string(value, "service"),
         })),
         _ => None,
     }
@@ -357,8 +364,9 @@ mod tests {
 
     use ferristrace_domain::{
         Aggregation, AlertSeverity, ChannelId, Comparison, Condition, Definition, DefinitionParts,
-        Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy,
-        ProjectId, ScheduleId, Severity, Signal, SilenceSignal, TraceMeasure, TraceSignal,
+        ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
+        MetricSignal, NoDataPolicy, ProjectId, ScheduleId, Severity, Signal, SilenceSignal,
+        TraceMeasure, TraceSignal,
     };
     use uuid::Uuid;
 
@@ -391,7 +399,10 @@ mod tests {
             match read.signal() {
                 Signal::Traces(traces) => assert!(traces.placement.is_empty()),
                 Signal::Logs(logs) => assert!(logs.placement.is_empty()),
-                Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) => {
+                Signal::Metrics(_)
+                | Signal::Llm(_)
+                | Signal::Silence(_)
+                | Signal::Exceptions(_) => {
                     panic!("another kind of signal from a trace or log one")
                 }
             }
@@ -535,6 +546,27 @@ mod tests {
             );
 
             assert_eq!(decode(&stored), None, "{signal}");
+        }
+    }
+
+    #[test]
+    fn an_exceptions_signal_is_stored_with_a_null_or_a_named_service_and_reads_back() {
+        for (service, stored_service) in [
+            (None, serde_json::Value::Null),
+            (Some("checkout"), serde_json::json!("checkout")),
+        ] {
+            let definition = kept(Signal::Exceptions(ExceptionSignal {
+                service: service.map(Into::into),
+            }));
+
+            let stored: serde_json::Value =
+                serde_json::from_str(&encode(&definition)).expect("json");
+
+            assert_eq!(
+                stored["signal"],
+                serde_json::json!({"kind": "exceptions", "service": stored_service})
+            );
+            assert_eq!(decode(&encode(&definition)), Some(definition));
         }
     }
 

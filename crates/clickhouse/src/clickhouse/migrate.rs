@@ -84,6 +84,12 @@ pub const MIGRATIONS: &[Migration] = &[
         up: include_str!("../../migrations/clickhouse/0012_infra_resources.up.sql"),
         down: include_str!("../../migrations/clickhouse/0012_infra_resources.down.sql"),
     },
+    Migration {
+        version: 13,
+        name: "exception_groups",
+        up: include_str!("../../migrations/clickhouse/0013_exception_groups.up.sql"),
+        down: include_str!("../../migrations/clickhouse/0013_exception_groups.down.sql"),
+    },
 ];
 
 #[derive(Debug, thiserror::Error)]

@@ -1409,3 +1409,68 @@ async fn a_preview_charts_what_a_silence_rule_hears_without_saving_it() {
     assert_eq!(preview["would_fire"], true);
     assert!(harness.ledger.rules().is_empty());
 }
+
+fn new_exceptions(name: &str, service: &Value) -> Value {
+    json!({
+        "name": name,
+        "project": null,
+        "enabled": true,
+        "signal": {"kind": "exceptions", "service": service},
+        "condition": {"op": ">", "threshold": 0},
+        "window_s": 300,
+        "pending_s": 0,
+        "severity": "warning",
+        "no_data": "ok",
+        "channels": [],
+    })
+}
+
+#[tokio::test]
+async fn an_exceptions_rule_is_created_and_read_back_with_and_without_a_service() {
+    let harness = Harness::new();
+
+    for service in [Value::Null, json!("checkout")] {
+        let made = created(&harness, new_exceptions(&service.to_string(), &service)).await;
+
+        assert_eq!(
+            made["signal"],
+            json!({"kind": "exceptions", "service": service})
+        );
+        let uri = format!("{}/{}", alerts(MINE), made["id"].as_str().expect("an id"));
+        let (status, one) = harness.admin(Method::GET, &uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{one}");
+        assert_eq!(one["signal"], made["signal"]);
+    }
+}
+
+#[tokio::test]
+async fn an_exceptions_rule_without_a_service_key_watches_every_service() {
+    let harness = Harness::new();
+    let mut body = new_exceptions("Any", &Value::Null);
+    body["signal"] = json!({"kind": "exceptions"});
+
+    let made = created(&harness, body).await;
+
+    assert_eq!(
+        made["signal"],
+        json!({"kind": "exceptions", "service": null})
+    );
+}
+
+#[tokio::test]
+async fn a_blank_service_on_an_exceptions_rule_is_stored_as_no_service() {
+    let harness = Harness::new();
+
+    for blank in ["", "   "] {
+        let made = created(
+            &harness,
+            new_exceptions(&format!("Blank {}", blank.len()), &json!(blank)),
+        )
+        .await;
+
+        assert_eq!(
+            made["signal"],
+            json!({"kind": "exceptions", "service": null})
+        );
+    }
+}

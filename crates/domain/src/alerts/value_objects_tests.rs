@@ -5,8 +5,8 @@ use uuid::Uuid;
 use super::errors::{BadChannel, BadRule};
 use super::value_objects::{
     AlertSeverity, AlertStatus, ChannelId, ChannelKind, Comparison, Condition, Definition,
-    DefinitionParts, Destination, EmailList, Labels, MetricSignal, NoDataPolicy, RuleName, Signal,
-    SilenceSignal, TraceMeasure, TraceSignal, WebhookSecret, WebhookUrl,
+    DefinitionParts, Destination, EmailList, ExceptionSignal, Labels, MetricSignal, NoDataPolicy,
+    RuleName, Signal, SilenceSignal, TraceMeasure, TraceSignal, WebhookSecret, WebhookUrl,
 };
 use crate::metrics::Aggregation;
 
@@ -130,6 +130,30 @@ fn a_silence_signal_is_told_by_its_kind_and_its_one_service_and_never_groups() {
     assert_eq!(signal.kind(), "silence");
     assert_eq!(signal.services(), vec![Box::<str>::from("checkout")]);
     assert!(!signal.groups());
+}
+
+#[test]
+fn an_exceptions_signal_is_told_by_its_kind_and_its_optional_service_and_never_groups() {
+    let anywhere = Signal::Exceptions(ExceptionSignal { service: None });
+    let named = Signal::Exceptions(ExceptionSignal {
+        service: Some("checkout".into()),
+    });
+
+    assert_eq!(anywhere.kind(), "exceptions");
+    assert_eq!(named.kind(), "exceptions");
+    assert!(anywhere.services().is_empty());
+    assert_eq!(named.services(), vec![Box::<str>::from("checkout")]);
+    assert!(!anywhere.groups());
+    assert!(!named.groups());
+}
+
+#[test]
+fn an_exceptions_rule_is_valid_with_and_without_a_service() {
+    for service in [None, Some("checkout".into())] {
+        let signal = Signal::Exceptions(ExceptionSignal { service });
+
+        assert!(Definition::new(parts(signal, 300, 0)).is_ok());
+    }
 }
 
 #[test]
