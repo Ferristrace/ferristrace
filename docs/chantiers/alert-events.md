@@ -68,6 +68,36 @@ One agent compiles at a time.
 | WS1 ClickHouse and tests | Sonnet | `crates/clickhouse/` (migration, `first_seen`), test fakes, domain, codec, api and application tests | done |
 | WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | done |
 
+## PR 3: an organisation close to its quota
+
+Contracts (frozen):
+- `Signal::Quota`, a unit variant, kind `"quota"`. It names no service and never groups.
+- `Allowances::of(tenant) -> Option<Allowance>` is public. `Allowance::percent_used(used) -> Option<f64>`: `None` when unlimited, `100.0` for an allowance of 0, else `used * 100 / limit`.
+- `SignalReaders` takes a seventh type parameter `U: UsageReader`, defaulting to `Unmetered` (which reads 0 used). `SignalReaders::new` leaves the quota out; `.with_quota(Option<&Allowances>, &U)` adds it. Without it a quota rule is `ProbeError::Unavailable`.
+- The probe reads the organisation's allowance and its usage this billing month (`UsageReader::used`). No allowance or an unlimited one reads no data. The rule's project and window do not change the value.
+- `Ferristrace::with_allowances(Option<Allowances>)`. The server builds one `Allowances` handle, refreshed every twenty seconds, and gives it to both the ingest quota (`StaticQuota::sharing`) and the app.
+- Stored and sent as `{"kind":"quota"}`.
+
+Web: a seventh signal, "Quota", with no scope. Picking it sets `>=` `80`, clears the project and hides the project and window fields; the unit reads "%". The summary reads `monthly quota used >= 80 %`; the scope reads "organisation".
+
+Acceptance:
+1. An organisation that used 80 of its 100 bytes reads 80; a rule `>= 80` fires and one `>= 90` does not.
+2. An unlimited organisation, or one without an allowance, reads no data.
+3. Another organisation's usage does not count.
+4. A stored quota rule reads back unchanged; the API accepts `{"kind":"quota"}`.
+5. An allowance refreshed for ingest is the one the alerts read.
+6. The editor creates and edits a quota rule; the detail shows its summary.
+
+## Workstreams, PR 3
+
+One agent compiles at a time.
+
+| WS | Owner | Files | State |
+|---|---|---|---|
+| WS0 contracts | Opus | domain signal and quota, application probe and app, postgres codec arm, api body arm, server wiring | done |
+| WS1 Rust tests | Sonnet | domain `value_objects_tests.rs` and `quota_tests.rs`, postgres codec tests, `crates/api/tests/alert_routes.rs`, new `crates/application/src/alerts_quota_tests.rs` | |
+| WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | |
+
 ## Decisions
 
 - Each event is a `Signal` kind rather than a separate notifier, so routing, paging, silencing and history come for free (ADR 0043).

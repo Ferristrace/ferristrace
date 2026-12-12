@@ -6,7 +6,7 @@ use ferristrace_domain::{
     UsageMeter, UsageReader, UserTokens, WebhookSender,
 };
 
-use ferristrace_domain::telemetry::PriceList;
+use ferristrace_domain::telemetry::{Allowances, PriceList};
 
 use crate::registry::UnitOfWork;
 
@@ -79,6 +79,7 @@ pub struct Ferristrace<S: Stack> {
     pub(crate) status_key: Option<LinkKey>,
     pub(crate) escalate_after_secs: u64,
     pub(crate) prices: Option<PriceList>,
+    pub(crate) allowances: Option<Allowances>,
 }
 
 impl<S: Stack> Ferristrace<S> {
@@ -113,6 +114,12 @@ impl<S: Stack> Ferristrace<S> {
     }
 
     #[must_use]
+    pub fn with_allowances(mut self, allowances: Option<Allowances>) -> Self {
+        self.allowances = allowances;
+        self
+    }
+
+    #[must_use]
     pub fn escalating_after(mut self, secs: u64) -> Self {
         self.escalate_after_secs = secs;
         self
@@ -138,6 +145,7 @@ impl<S: Stack> Ferristrace<S> {
             status_key: None,
             escalate_after_secs: ESCALATE_AFTER_SECS,
             prices: None,
+            allowances: None,
         }
     }
 }
