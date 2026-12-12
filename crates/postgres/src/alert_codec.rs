@@ -364,8 +364,9 @@ mod tests {
 
     use ferristrace_domain::{
         Aggregation, AlertSeverity, ChannelId, Comparison, Condition, Definition, DefinitionParts,
-        Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy,
-        ProjectId, ScheduleId, Severity, Signal, SilenceSignal, TraceMeasure, TraceSignal,
+        ExceptionSignal, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, Mentions,
+        MetricSignal, NoDataPolicy, ProjectId, ScheduleId, Severity, Signal, SilenceSignal,
+        TraceMeasure, TraceSignal,
     };
     use uuid::Uuid;
 
@@ -545,6 +546,27 @@ mod tests {
             );
 
             assert_eq!(decode(&stored), None, "{signal}");
+        }
+    }
+
+    #[test]
+    fn an_exceptions_signal_is_stored_with_a_null_or_a_named_service_and_reads_back() {
+        for (service, stored_service) in [
+            (None, serde_json::Value::Null),
+            (Some("checkout"), serde_json::json!("checkout")),
+        ] {
+            let definition = kept(Signal::Exceptions(ExceptionSignal {
+                service: service.map(Into::into),
+            }));
+
+            let stored: serde_json::Value =
+                serde_json::from_str(&encode(&definition)).expect("json");
+
+            assert_eq!(
+                stored["signal"],
+                serde_json::json!({"kind": "exceptions", "service": stored_service})
+            );
+            assert_eq!(decode(&encode(&definition)), Some(definition));
         }
     }
 

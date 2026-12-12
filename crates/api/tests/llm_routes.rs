@@ -293,6 +293,18 @@ impl LlmReader for Store {
     }
 }
 
+impl ferristrace_domain::NewIssues for Store {
+    async fn first_seen(
+        &self,
+        _tenant: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: Option<&str>,
+        _window: ferristrace_domain::Window,
+    ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
+    }
+}
+
 impl IssueReader for Store {
     async fn issues(
         &self,

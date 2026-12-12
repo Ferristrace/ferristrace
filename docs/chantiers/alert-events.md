@@ -49,7 +49,7 @@ Contracts (frozen):
 
 `first_seen` must not scan the history of `span_events` every minute. A ClickHouse migration adds `exception_groups`, one row per `(tenant_id, project_id, fingerprint)`, an `AggregatingMergeTree` keeping `min(time)` as `first_seen` and the last service, type and message, fed by a materialized view on `span_events` where `name = 'exception'`, and filled once from the `span_events` already stored. The query reads `exception_groups`, groups by `(project_id, fingerprint)` and keeps the groups whose `min(first_seen)` lies in the window. A group keeps its first sighting after its events expire, so an old exception coming back is not new.
 
-Web: a sixth signal, "New exception", with an optional service ("Any service"). Picking it sets `>` `0` over 5 min; the unit reads "groups". The summary reads `new exception groups > 0 over 5 min` (with `in checkout` when a service is set).
+Web: a sixth signal, "New exception", with an optional service ("Any service"). Picking it sets `>` `0` over 5 min; the unit reads "groups". The summary reads `new exception groups > 0 over 5 min`; the scope names the service, or any service.
 
 Acceptance:
 1. A group seen for the first time in the window counts; one first seen before the window does not, even if it occurs again inside it.
@@ -65,8 +65,8 @@ One agent compiles at a time.
 | WS | Owner | Files | State |
 |---|---|---|---|
 | WS0 contracts | Opus | domain alerts and issue ports, application stack and probe arms, postgres codec arm, api body arm, `Inert` | done |
-| WS1 ClickHouse and tests | Sonnet | `crates/clickhouse/` (migration, `first_seen`), test fakes, domain, codec, api and application tests | |
-| WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | |
+| WS1 ClickHouse and tests | Sonnet | `crates/clickhouse/` (migration, `first_seen`), test fakes, domain, codec, api and application tests | done |
+| WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | done |
 
 ## Decisions
 
