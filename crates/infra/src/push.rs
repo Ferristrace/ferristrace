@@ -68,6 +68,7 @@ fn payload(dispatch: &PageDispatch) -> Vec<u8> {
         "body": body,
         "path": path,
         "tag": format!("page-{}", dispatch.page),
+        "ack": dispatch.ack.as_deref(),
     })
     .to_string()
     .into_bytes()
@@ -317,19 +318,18 @@ mod tests {
     }
 
     #[test]
-    fn the_payload_never_carries_the_ack_token() {
-        let text =
-            String::from_utf8(payload(&incident("Down", 0, Some("v1.abc.def")))).expect("utf-8");
-        assert!(
-            !text.contains("v1.abc.def") && !text.contains("ack"),
-            "{text}"
+    fn the_payload_carries_the_ack_token_when_there_is_one() {
+        assert_eq!(
+            json(&incident("Down", 0, Some("v1.abc.def")))["ack"],
+            "v1.abc.def"
         );
+        assert_eq!(json(&incident("Down", 0, None))["ack"], Value::Null);
     }
 
     #[test]
     fn a_long_headline_is_cut_to_200_characters_and_stays_small() {
         let headline = "é".repeat(500);
-        let dispatch = incident(&headline, 0, None);
+        let dispatch = incident(&headline, 0, Some(&"a".repeat(256)));
         assert!(payload(&dispatch).len() < 3 * 1024);
         let title = json(&dispatch)["title"]
             .as_str()

@@ -199,18 +199,18 @@ where
         for claimed in self.paging.pages.claim(now_ms, DRAIN_BATCH).await? {
             let attempts = claimed.notice.attempt + 1;
             let mut dispatch = claimed.dispatch;
+            dispatch.ack = self.key.map(|key| {
+                key.sign(
+                    &AckClaim {
+                        org: claimed.notice.org,
+                        page: claimed.notice.page,
+                        account: claimed.notice.to,
+                    },
+                    now.saturating_add_secs(ACK_LIFETIME_SECS),
+                )
+            });
             let settlement = match claimed.notice.channel {
                 PageChannel::Email => {
-                    dispatch.ack = self.key.map(|key| {
-                        key.sign(
-                            &AckClaim {
-                                org: claimed.notice.org,
-                                page: claimed.notice.page,
-                                account: claimed.notice.to,
-                            },
-                            now.saturating_add_secs(ACK_LIFETIME_SECS),
-                        )
-                    });
                     match self.mailer.send_page(&claimed.email, &dispatch).await {
                         Ok(()) => Settlement::Sent,
                         Err(error) => settlement_after(attempts, now_ms, &error),

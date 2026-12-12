@@ -864,16 +864,66 @@ async fn the_target_or_an_administrator_acknowledges_in_the_app_and_a_key_never_
     );
 }
 
-fn link(page: &ferristrace_domain::Page, key: &AckKey, expires: u64) -> String {
-    let token = key.sign(
+fn token(page: &ferristrace_domain::Page, key: &AckKey, expires: u64) -> String {
+    key.sign(
         &AckClaim {
             org: page.org,
             page: page.id,
             account: page.target,
         },
         UnixSeconds::new(expires),
-    );
-    format!("/api/pages/ack?token={token}")
+    )
+    .into()
+}
+
+fn link(page: &ferristrace_domain::Page, key: &AckKey, expires: u64) -> String {
+    format!("/api/pages/ack?token={}", token(page, key, expires))
+}
+
+fn pushed(body: &Value) -> Request<Body> {
+    Request::builder()
+        .method(Method::POST)
+        .uri("/api/pages/ack")
+        .header(CONTENT_TYPE, "application/json")
+        .body(Body::from(body.to_string()))
+        .expect("a request")
+}
+
+#[tokio::test]
+async fn a_token_posted_from_the_notification_acknowledges_without_a_session_or_a_redirect() {
+    let harness = Harness::new();
+    let (incident, page) = harness.page(0).await;
+    let body = json!({"token": token(&page, &ack_key(), NOW + 86_400)});
+
+    let (status, answered) = harness.served(OrgRole::Member, pushed(&body)).await;
+    let (twice, _) = harness.served(OrgRole::Member, pushed(&body)).await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(answered, Value::String(String::new()));
+    assert_eq!(twice, StatusCode::NO_CONTENT, "a second tap is harmless");
+    let held = &harness.0.oncall.pages()[0];
+    assert_eq!(held.state.as_str(), "acknowledged");
+    assert_eq!(held.acknowledged_by, Some(account(ME)));
+    assert_eq!(harness.0.notebook.entries().len(), 1);
+    assert_eq!(harness.0.incidents.timeline()[0].incident, incident);
+}
+
+#[tokio::test]
+async fn a_posted_token_that_is_forged_expired_or_missing_acknowledges_nothing() {
+    let harness = Harness::new();
+    let (_, page) = harness.page(0).await;
+    let forged = json!({"token": token(&page, &AckKey::derive(&[9_u8; 32]), NOW + 86_400)});
+    let expired = json!({"token": token(&page, &ack_key(), NOW + 60)});
+
+    let (foreign, _) = harness.served(OrgRole::Member, pushed(&forged)).await;
+    let (late, _) = harness.served(OrgRole::Member, pushed(&expired)).await;
+    let (missing, _) = harness.served(OrgRole::Member, pushed(&json!({}))).await;
+
+    assert_eq!(foreign, StatusCode::FORBIDDEN);
+    assert_eq!(late, StatusCode::GONE);
+    assert_eq!(missing, StatusCode::FORBIDDEN);
+    assert_eq!(harness.0.oncall.pages()[0].state.as_str(), "triggered");
+    assert!(harness.0.notebook.entries().is_empty());
 }
 
 #[tokio::test]

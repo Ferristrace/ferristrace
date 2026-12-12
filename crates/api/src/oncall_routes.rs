@@ -45,7 +45,10 @@ where
         .route("/api/orgs/{org}/oncall/now", get(whether::<S>))
         .route("/api/orgs/{org}/pages", get(pages::<S>))
         .route("/api/orgs/{org}/pages/{id}/ack", post(acknowledge::<S>))
-        .route("/api/pages/ack", get(acknowledge_link::<S>))
+        .route(
+            "/api/pages/ack",
+            get(acknowledge_link::<S>).post(acknowledge_pushed::<S>),
+        )
         .with_state(state)
 }
 
@@ -655,6 +658,18 @@ where
     let page = state.app.acknowledge_page_link(link.token.trim()).await?;
     tracing::info!(page = %page.id, "a page was acknowledged by link");
     Ok(Redirect::to(&landing(&page)))
+}
+
+async fn acknowledge_pushed<S: Stack>(
+    State(state): State<AppState<S>>,
+    Json(link): Json<AckLink>,
+) -> Result<StatusCode, OncallRefused>
+where
+    S::Repos: OncallRepos,
+{
+    let page = state.app.acknowledge_page_link(link.token.trim()).await?;
+    tracing::info!(page = %page.id, "a page was acknowledged from its notification");
+    Ok(StatusCode::NO_CONTENT)
 }
 
 fn landing(page: &Page) -> String {
