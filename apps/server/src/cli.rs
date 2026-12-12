@@ -7,6 +7,7 @@ use ferristrace_application::{Ferristrace, Stack};
 use ferristrace_clickhouse::SpanStoreSettings;
 use ferristrace_domain::telemetry::UsageLedger;
 use ferristrace_domain::{Bootstrapped, Email, OrgName, OrgRole, ProjectId, ProjectName, TenantId};
+use ferristrace_infra::WebPusher;
 use uuid::Uuid;
 
 use crate::config::Config;
@@ -32,6 +33,7 @@ pub(crate) enum Command {
     },
     Health,
     BackfillUsage,
+    PushKey,
     Bootstrap {
         #[arg(long)]
         email: String,
@@ -105,6 +107,13 @@ pub(crate) async fn health(config: &Config) -> anyhow::Result<()> {
     Ok(())
 }
 
+pub(crate) fn push_key() {
+    let keys = WebPusher::generate();
+    eprintln!("This private key is shown once. Store it in push.vapid_private_key.");
+    println!("vapid_private_key = \"{}\"", keys.private_key);
+    println!("public key: {}", keys.public_key);
+}
+
 async fn backfill_usage<S: Stack>(config: &Config, app: &Ferristrace<S>) -> anyhow::Result<()>
 where
     S::Repos: RepoFor<domain::UsageHistory, Repo: UsageLedger>,
@@ -140,6 +149,10 @@ where
     match command {
         Command::Health => health(config).await,
         Command::BackfillUsage => backfill_usage(config, app).await,
+        Command::PushKey => {
+            push_key();
+            Ok(())
+        }
         Command::IssueKey { org, project } => issue_key(app, org, project).await,
         Command::RevokeKey { prefix } => revoke_key(app, &prefix).await,
         Command::Bootstrap { email, org } => bootstrap(app, &email, &org).await,

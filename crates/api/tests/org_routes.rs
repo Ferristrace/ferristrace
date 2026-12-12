@@ -232,6 +232,7 @@ impl<P: Photos + Send + Sync + 'static> Stack for TestStack<P> {
     type Repos = Fakes;
     type Clock = Inert;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = P;
     type SpanStore = Inert;
     type IssueStore = Inert;

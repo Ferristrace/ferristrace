@@ -1,10 +1,10 @@
 use ferristrace_application::repository;
 use ferristrace_domain::{
     AccountId, ClaimedNotice, Day, DeliveryStatus, Email, EventId, Handoff, IncidentId, Notice,
-    NoticeId, Origin, Override, OverrideId, Page, PageDispatch, PageId, PageScope, PageSource,
-    PageState, Pages, Rotation, RotationLength, RuleId, Schedule, ScheduleDraft, ScheduleId,
-    ScheduleName, Schedules, Settlement, StoreError, TeamId, TenantId, TimeOfDay, Timezone,
-    Weekday,
+    NoticeId, Origin, Override, OverrideId, Page, PageChannel, PageDispatch, PageId, PageScope,
+    PageSource, PageState, Pages, Rotation, RotationLength, RuleId, Schedule, ScheduleDraft,
+    ScheduleId, ScheduleName, Schedules, Settlement, StoreError, TeamId, TenantId, TimeOfDay,
+    Timezone, Weekday,
 };
 use sqlx::Row;
 use sqlx::postgres::PgRow;
@@ -497,10 +497,11 @@ impl Pages for PostgresPages {
         let mut tx = self.tx.lock().await;
         sqlx::query(
             "INSERT INTO page_outbox \
-             (id, org_id, page_id, step, account_id, attempt, next_at_ms, status, last_error) \
-             SELECT $1, p.org_id, p.id, $4, $5, $6, $7, $8, $9 \
+             (id, org_id, page_id, step, account_id, channel, attempt, next_at_ms, status, \
+              last_error) \
+             SELECT $1, p.org_id, p.id, $4, $5, $10, $6, $7, $8, $9 \
              FROM pages p WHERE p.id = $3 AND p.org_id = $2 \
-             ON CONFLICT (page_id, step, account_id) DO NOTHING",
+             ON CONFLICT (page_id, step, account_id, channel) DO NOTHING",
         )
         .bind(notice.id.as_uuid())
         .bind(notice.org.as_uuid())
@@ -511,6 +512,7 @@ impl Pages for PostgresPages {
         .bind(signed(notice.next_at_ms))
         .bind(notice.status.as_str())
         .bind(notice.last_error.as_deref())
+        .bind(notice.channel.as_str())
         .execute(&mut **tx)
         .await
         .map_err(unreachable("queue a page notice"))?;
@@ -521,7 +523,7 @@ impl Pages for PostgresPages {
         let mut tx = self.tx.lock().await;
         let rows = sqlx::query(sqlx::AssertSqlSafe(format!(
             "SELECT {PAGE_COLUMNS}, o.id AS notice_id, o.step AS notice_step, \
-             o.account_id AS notice_to, o.attempt AS attempt, o.next_at_ms AS next_at_ms, \
+             o.account_id AS notice_to, o.channel AS channel, o.attempt AS attempt, o.next_at_ms AS next_at_ms, \
              o.last_error AS last_error, a.email AS email \
              FROM page_outbox o \
              JOIN pages p ON p.id = o.page_id \
@@ -547,6 +549,8 @@ impl Pages for PostgresPages {
                         page: page.id,
                         step,
                         to: AccountId::new(row.get("notice_to")),
+                        channel: PageChannel::parse(row.get::<&str, _>("channel"))
+                            .ok_or_else(|| refused("channel"))?,
                         attempt: u32::try_from(row.get::<i32, _>("attempt")).unwrap_or_default(),
                         next_at_ms: unsigned(row.get("next_at_ms")),
                         status: DeliveryStatus::Pending,

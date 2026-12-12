@@ -243,7 +243,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
             ) : <span className="text-control text-muted-foreground">No channel yet. Add one in Settings, Project, Alerts.</span>}
           </fieldset>
 
-          <Field label="Page the on-call of" htmlFor="ar-pg" hint={schedules.length > 0 ? 'When the rule starts firing, the person on call is paged by email and escalated until someone acknowledges.' : 'No schedule yet. Add one in Settings, Teams, On-call.'}>
+          <Field label="Page the on-call of" htmlFor="ar-pg" hint={schedules.length > 0 ? 'When the rule starts firing, the person on call is paged by email and on every device that turned pages on, and escalated until someone acknowledges.' : 'No schedule yet. Add one in Settings, Teams, On-call.'}>
             <NativeSelect id="ar-pg" value={form.page} onChange={(e) => set({ page: e.target.value })} className="max-w-[360px]">
               <option value="">Nobody</option>
               {schedules.map((one) => <option key={one.id} value={one.id}>{one.teamName} · {one.name}</option>)}

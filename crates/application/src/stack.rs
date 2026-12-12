@@ -14,6 +14,7 @@ pub trait Stack: Send + Sync + 'static {
     type Repos: UnitOfWork;
     type Clock: Clock + Send + Sync + 'static;
     type Mailer: AlertMailer + StatusMailer + Send + Sync + 'static;
+    type Pusher: Pusher + Send + Sync + 'static;
     type Photos: Photos + Send + Sync + 'static;
     type SpanStore: SpanReader
         + SpanPages
@@ -56,6 +57,7 @@ pub struct Ferristrace<S: Stack> {
     pub(crate) repos: S::Repos,
     pub(crate) clock: S::Clock,
     pub(crate) mailer: S::Mailer,
+    pub(crate) pusher: Option<S::Pusher>,
     pub(crate) webhooks: S::Webhooks,
     pub(crate) photos: S::Photos,
     pub(crate) meter: S::Meter,
@@ -76,6 +78,12 @@ impl<S: Stack> Ferristrace<S> {
     #[must_use]
     pub fn with_ack_key(mut self, key: Option<AckKey>) -> Self {
         self.ack_key = key;
+        self
+    }
+
+    #[must_use]
+    pub fn with_pusher(mut self, pusher: Option<S::Pusher>) -> Self {
+        self.pusher = pusher;
         self
     }
 
@@ -108,6 +116,7 @@ impl<S: Stack> Ferristrace<S> {
             repos,
             clock: adapters.clock,
             mailer: adapters.mailer,
+            pusher: None,
             webhooks: adapters.webhooks,
             photos: adapters.photos,
             meter: adapters.meter,

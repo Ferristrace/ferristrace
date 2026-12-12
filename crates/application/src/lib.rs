@@ -26,6 +26,7 @@ mod panel_queries;
 mod postmortems;
 mod profile;
 mod provisioning;
+mod push;
 pub mod registry;
 mod releases;
 mod roster;

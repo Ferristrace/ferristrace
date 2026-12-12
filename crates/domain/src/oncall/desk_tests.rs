@@ -308,6 +308,8 @@ async fn spec_l2_5_an_acknowledged_page_stops_escalating() {
             world.notebook.clone(),
             &mail,
             None,
+            world.oncall.clone(),
+            None::<&crate::testing::Beeper>,
         )
     };
     pager().tick(at(0)).await.expect("a tick");

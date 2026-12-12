@@ -3,11 +3,12 @@ use ferristrace_domain::{
     AccountId, Action, Actor, AlertRules, AlertSeverity, AuditEntry, AuditFilter, AuditTrail,
     ClaimedNotice, Comparison, Condition, Day, Definition, DefinitionParts, DeliveryStatus, Detail,
     EventId, Handoff, IncidentId, Named, NoDataPolicy, Notice, NoticeId, OncallError, OrgRole,
-    Origin, Override, OverrideId, Page, PageId, PageScope, PageSource, PageState, Paged, Pager,
-    Pages, Paging, Rotation, RotationLength, RuleDraft, RuleId, RuleName, Schedule, ScheduleDraft,
-    ScheduleId, ScheduleName, Schedules, Settlement, Signal, Squads, Target, TargetKind, TeamId,
-    TeamName, TenantId, TimeOfDay, Timezone, TraceMeasure, TraceSignal, UnixSeconds, Weekday,
-    testing::Couriered,
+    Origin, Override, OverrideId, Page, PageChannel, PageId, PageScope, PageSource, PageState,
+    Paged, Pager, Pages, Paging, Rotation, RotationLength, RuleDraft, RuleId, RuleName, Schedule,
+    ScheduleDraft, ScheduleId, ScheduleName, Schedules, Settlement, Signal, Squads, Target,
+    TargetKind, TeamId, TeamName, TenantId, TimeOfDay, Timezone, TraceMeasure, TraceSignal,
+    UnixSeconds, Weekday,
+    testing::{Beeper, Couriered},
 };
 use ferristrace_domain::{
     Author, Change, Incident, IncidentSeverity, IncidentStatus, IncidentTimeline, IncidentTitle,
@@ -425,6 +426,7 @@ async fn a_page_notice_is_claimed_once_with_its_address_and_settles() {
         page: page.id,
         step: 0,
         to: crew.ada,
+        channel: PageChannel::Email,
         attempt: 0,
         next_at_ms: NOW * 1_000,
         status: DeliveryStatus::Pending,
@@ -475,6 +477,76 @@ async fn a_page_notice_is_claimed_once_with_its_address_and_settles() {
     assert_eq!(status, "sent");
 }
 
+#[tokio::test]
+async fn a_step_queues_one_notice_per_channel_and_old_rows_read_as_email() {
+    let Some(pool) = control_plane("oncall_channels", 2).await else {
+        return;
+    };
+    let pg = backend_of(&pool);
+    let crew = a_crew(&pool, "acme").await;
+    let schedule = a_schedule(&pg, &crew).await;
+    let rule = a_rule(&pg, &crew, Some(schedule.id)).await;
+    let page = a_page(
+        &crew,
+        schedule.id,
+        PageSource::Alert {
+            rule,
+            event: EventId::fresh(),
+        },
+        crew.ada,
+    );
+    let notice = |channel, step| Notice {
+        id: NoticeId::fresh(),
+        org: crew.org,
+        page: page.id,
+        step,
+        to: crew.ada,
+        channel,
+        attempt: 0,
+        next_at_ms: NOW * 1_000,
+        status: DeliveryStatus::Pending,
+        last_error: None,
+    };
+
+    committed!(pg, |pages: Pages| {
+        pages.raise(&page).await.expect("raised");
+        for channel in [PageChannel::Email, PageChannel::Push, PageChannel::Push] {
+            pages.enqueue(&notice(channel, 0)).await.expect("queued");
+        }
+    });
+    sqlx::query(
+        "INSERT INTO page_outbox (id, org_id, page_id, step, account_id, attempt, next_at_ms, \
+         status) VALUES ($1, $2, $3, 1, $4, 0, $5, 'pending')",
+    )
+    .bind(Uuid::new_v4())
+    .bind(crew.org.as_uuid())
+    .bind(page.id.as_uuid())
+    .bind(crew.ada.as_uuid())
+    .bind(i64::try_from(NOW * 1_000).expect("small"))
+    .execute(&pool)
+    .await
+    .expect("a row without a channel");
+
+    let claimed: Vec<ClaimedNotice> = committed!(pg, |pages: Pages| pages
+        .claim(NOW * 1_000, 10)
+        .await
+        .expect("claimed"));
+    let mut seen: Vec<(u32, PageChannel)> = claimed
+        .iter()
+        .map(|each| (each.notice.step, each.notice.channel))
+        .collect();
+    seen.sort_by_key(|(step, channel)| (*step, channel.as_str()));
+
+    assert_eq!(
+        seen,
+        vec![
+            (0, PageChannel::Email),
+            (0, PageChannel::Push),
+            (1, PageChannel::Email)
+        ]
+    );
+}
+
 async fn escalated(pg: &Postgres<FixedClock>, mail: &Couriered, at: u64) -> Paged {
     UnitOfWork::transaction(
         pg,
@@ -492,6 +564,8 @@ async fn escalated(pg: &Postgres<FixedClock>, mail: &Couriered, at: u64) -> Page
                 <Postgres<FixedClock> as RepoFor<domain::Audit>>::build(pg, &tx),
                 mail,
                 None,
+                <Postgres<FixedClock> as RepoFor<domain::Devices>>::build(pg, &tx),
+                None::<&Beeper>,
             )
             .tick(UnixSeconds::new(at))
             .await
@@ -534,7 +608,7 @@ async fn two_concurrent_escalation_ticks_escalate_once() {
         outcomes[0],
         Paged::Worked {
             escalated: 1,
-            sent: 1,
+            sent: 2,
             retried: 0,
             abandoned: 0,
         }

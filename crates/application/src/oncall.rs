@@ -7,7 +7,7 @@ use ferristrace_domain::{
     Whoami,
 };
 
-use crate::registry::OncallRepos;
+use crate::registry::{OncallRepos, PushRepos};
 use crate::{Ferristrace, Stack, transactional};
 
 impl<S: Stack> Ferristrace<S>
@@ -270,13 +270,18 @@ where
         .acknowledge_link(token, self.ack_key.as_ref(), self.clock.now())
         .await
     }
+}
 
+impl<S: Stack> Ferristrace<S>
+where
+    S::Repos: OncallRepos + PushRepos,
+{
     #[allow(clippy::manual_async_fn)]
     pub fn escalate_pages(&self) -> impl Future<Output = Result<Paged, OncallError>> + Send {
         async move { self.escalate_once().await }
     }
 
-    #[transactional(schedules, pages, alert_duty, roster, incident_timeline, audit, unavailable = OncallError::StoreUnreachable)]
+    #[transactional(schedules, pages, alert_duty, roster, incident_timeline, audit, devices, unavailable = OncallError::StoreUnreachable)]
     async fn escalate_once(&self) -> Result<Paged, OncallError> {
         Pager::new(
             Paging::new(schedules, pages).escalating_after(self.escalate_after_secs),
@@ -286,6 +291,8 @@ where
             audit,
             &self.mailer,
             self.ack_key.as_ref(),
+            devices,
+            self.pusher.as_ref(),
         )
         .tick(self.clock.now())
         .await

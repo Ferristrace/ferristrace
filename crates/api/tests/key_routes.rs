@@ -509,6 +509,7 @@ impl Stack for TestStack {
     type Repos = Fakes;
     type Clock = Inert;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Looked;
     type IssueStore = Looked;

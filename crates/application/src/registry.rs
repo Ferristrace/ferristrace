@@ -3,8 +3,8 @@ use core::future::Future;
 use ferristrace_domain::{
     AccountDirectory, Accounts, Agents as AgentBook, AlertChannels, AlertDuty, AlertEvents,
     AlertOutbox, AlertRules, AlertStates, ApiKeys, AuditTrail, BillingAccounts, ControlPlane,
-    DashboardStore, DeployMarks, ExplorerViews, ExportSource, InboxStore, IncidentAttachments,
-    IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, Memberships,
+    DashboardStore, DeployMarks, Devices, ExplorerViews, ExportSource, InboxStore,
+    IncidentAttachments, IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, Memberships,
     ModelPrices as ModelPriceBook, NotificationSettings, Orgs, Pages, Postmortems, Projects, Roll,
     Schedules, SessionStore, SessionSwitch, Squads, StatusOutbox, StatusPages, StatusSubscribers,
     UsageHistory,
@@ -67,6 +67,8 @@ pub mod domain {
     pub struct Decisions;
     #[derive(Debug)]
     pub struct DeployMarks;
+    #[derive(Debug)]
+    pub struct Devices;
     #[derive(Debug)]
     pub struct Export;
     #[derive(Debug)]
@@ -467,3 +469,7 @@ impl<R> Repositories for R where
         + LlmRepos
 {
 }
+
+pub trait PushRepos: StandingRepos + RepoFor<domain::Devices, Repo: Devices> {}
+
+impl<R> PushRepos for R where R: StandingRepos + RepoFor<domain::Devices, Repo: Devices> {}

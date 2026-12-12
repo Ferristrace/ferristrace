@@ -36,6 +36,7 @@ impl Stack for Wired {
     type Repos = Postgres<FixedClock>;
     type Clock = FixedClock;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Inert;
     type IssueStore = Inert;

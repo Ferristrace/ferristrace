@@ -1,25 +1,25 @@
 use core::future::Future;
 
 pub use ferristrace_domain::testing::{
-    AlertLedger, Bench, Couriered, Crew, IncidentLedger, Notebook, OncallLedger, PostmortemLedger,
-    PriceLedger, QueuedLetter, StatusLedger,
+    AlertLedger, Beeper, Bench, Couriered, Crew, IncidentLedger, Notebook, OncallLedger,
+    PostmortemLedger, PriceLedger, QueuedLetter, StatusLedger,
 };
 use ferristrace_domain::{
     AccountId, Admission, AgentToken, AgentTokens, Aggregation, AlertMailer, ApiKey, ApiKeys,
     ApiSecret, AuditEntry, AuditFilter, AuditPage, AuditTrail, BillingGateway, BillingHour,
     Buckets, CallPage, CallQuery, Carried, CheckoutUrl, Clock, ClusterFilter, ClusterReader,
     ClusterSnapshot, Counted, CustomerRef, DecompressedBytes, DeliveryError, Deploy, DeployFeed,
-    Deployed, Dispatch, Email, EmailList, Fingerprint, GatewayError, InfraFilter, InfraReader,
-    IngestKey, IssueFilter, IssueReader, IssuedKey, KeyId, KeyName, KeyScopes, Letter, LlmReader,
-    LogBucket, LogPage, LogQuery, LogReader, LogRecord, LogSink, Metric, MetricDescriptor,
-    MetricKind, MetricQuery, MetricReader, MetricSink, Occurrence, PageDispatch, PageSize,
-    PortalUrl, PriceRef, ProjectId, QuotaPolicy, ReadGrant, Release, ReleaseDetail, ReleaseFilter,
-    ReleaseReader, Resource, Scope, SeenModel, SeriesSet, ServiceEdge, ServiceFilter,
-    ServiceSeries, ServiceSummary, SessionToken, SinkError, Span, SpanCursor, SpanPage, SpanPages,
-    SpanReader, SpanSink, SpendQuery, SpendRead, StatusMailer, StoreError, TenantDirectory,
-    TenantId, TokenRefusal, TraceFilter, TraceId, TraceSummary, UnixSeconds, UnknownKey,
-    UsageMeter, UsageReader, UserRefusal, UserTokens, VerifiedToken, WebhookError, WebhookEvent,
-    WebhookSecret, WebhookSender, WebhookUrl, Window,
+    Deployed, Device, Dispatch, Email, EmailList, Fingerprint, GatewayError, InfraFilter,
+    InfraReader, IngestKey, IssueFilter, IssueReader, IssuedKey, KeyId, KeyName, KeyScopes, Letter,
+    LlmReader, LogBucket, LogPage, LogQuery, LogReader, LogRecord, LogSink, Metric,
+    MetricDescriptor, MetricKind, MetricQuery, MetricReader, MetricSink, Occurrence, PageDispatch,
+    PageSize, PortalUrl, PriceRef, ProjectId, PushRefused, Pusher, QuotaPolicy, ReadGrant, Release,
+    ReleaseDetail, ReleaseFilter, ReleaseReader, Resource, Scope, SeenModel, SeriesSet,
+    ServiceEdge, ServiceFilter, ServiceSeries, ServiceSummary, SessionToken, SinkError, Span,
+    SpanCursor, SpanPage, SpanPages, SpanReader, SpanSink, SpendQuery, SpendRead, StatusMailer,
+    StoreError, TenantDirectory, TenantId, TokenRefusal, TraceFilter, TraceId, TraceSummary,
+    UnixSeconds, UnknownKey, UsageMeter, UsageReader, UserRefusal, UserTokens, VerifiedToken,
+    WebhookError, WebhookEvent, WebhookSecret, WebhookSender, WebhookUrl, Window,
 };
 
 use crate::registry::{Settle, UnitOfWork};
@@ -61,6 +61,18 @@ impl AlertMailer for Inert {
 
     async fn send_page(&self, _to: &Email, _dispatch: &PageDispatch) -> Result<(), DeliveryError> {
         Err(DeliveryError::new("no mail relay is configured"))
+    }
+}
+
+impl Pusher for Inert {
+    fn public_key(&self) -> &'static str {
+        ""
+    }
+
+    async fn send_page(&self, _to: &Device, _dispatch: &PageDispatch) -> Result<(), PushRefused> {
+        Err(PushRefused::Failed(DeliveryError::new(
+            "push is not configured",
+        )))
     }
 }
 

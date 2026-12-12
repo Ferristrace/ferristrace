@@ -4,6 +4,7 @@ mod directory;
 mod jwks;
 mod mail;
 mod photos;
+mod push;
 mod seal;
 mod sink;
 mod usage;
@@ -17,6 +18,7 @@ pub use mail::{
     page_text, status_subject, status_text,
 };
 pub use photos::{PhotoStoreError, PhotoStoreSettings, S3Photos};
+pub use push::{PushSetupError, VapidKeys, WebPusher};
 pub use seal::{BadKey, SecretSeal, ack_key_from_hex, status_key_from_hex};
 pub use sink::MemorySink;
 pub use usage::MemoryMeter;

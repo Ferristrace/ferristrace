@@ -298,6 +298,7 @@ repo!(Schedules, OncallLedger, |fakes| fakes
     .oncall
     .clone());
 repo!(Pages, OncallLedger, |fakes| fakes.harness.oncall.clone());
+repo!(Devices, OncallLedger, |fakes| fakes.harness.oncall.clone());
 repo!(StatusOutbox, StatusLedger, |fakes| {
     let _ = fakes;
     StatusLedger::default()
@@ -309,6 +310,7 @@ impl Stack for TestStack {
     type Repos = Fakes;
     type Clock = FixedClock;
     type Mailer = Couriered;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Inert;
     type IssueStore = Inert;
@@ -1087,6 +1089,7 @@ impl Stack for Watching {
     type Repos = Fakes;
     type Clock = Moving;
     type Mailer = Couriered;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Failing;
     type IssueStore = Inert;

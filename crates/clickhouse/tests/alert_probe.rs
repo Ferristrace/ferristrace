@@ -582,6 +582,7 @@ impl Stack for Watching {
     type Repos = Ledgered;
     type Clock = Moving;
     type Mailer = Couriered;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = ClickhouseReader;
     type IssueStore = Inert;
@@ -1299,6 +1300,7 @@ impl Stack for Spending {
     type Repos = Ledgered;
     type Clock = Moving;
     type Mailer = Couriered;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Inert;
     type IssueStore = ClickhouseIssues;

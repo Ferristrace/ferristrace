@@ -1,7 +1,7 @@
 use super::errors::BadSchedule;
 use super::value_objects::{
-    Day, Handoff, MAX_ROTATION, NoticeId, OverrideId, PageId, PageState, RotationLength,
-    ScheduleId, ScheduleName, Timezone,
+    Day, Handoff, MAX_ROTATION, NoticeId, OverrideId, PageChannel, PageId, PageState,
+    RotationLength, ScheduleId, ScheduleName, Timezone,
 };
 use crate::alerts::{DeliveryStatus, EventId, RuleId};
 use crate::identity::{AccountId, Email};
@@ -203,6 +203,7 @@ pub struct Notice {
     pub page: PageId,
     pub step: u32,
     pub to: AccountId,
+    pub channel: PageChannel,
     pub attempt: u32,
     pub next_at_ms: u64,
     pub status: DeliveryStatus,
