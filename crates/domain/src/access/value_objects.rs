@@ -2,9 +2,10 @@ use core::fmt;
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
-use super::errors::{BadKeyName, BadScopes, ReadRefusal};
+use super::errors::{BadKeyName, BadScopes, KeyError, ReadRefusal};
 use crate::agents::AgentCall;
 use crate::catalogue::ProjectId;
+use crate::clock::UnixSeconds;
 use crate::secret::{KEY_PREFIX, SessionToken, split_key};
 use crate::telemetry::TenantId;
 
@@ -176,4 +177,24 @@ pub enum Reader {
     Session(SessionToken),
     Key(ApiSecret),
     Agent(AgentCall),
+}
+
+const NANOS_PER_MILLI: u64 = 1_000_000;
+const NANOS_PER_SECOND: u64 = 1_000_000_000;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct KeyExpiry(u64);
+
+impl KeyExpiry {
+    pub fn after(at_unix_ms: u64, now: UnixSeconds) -> Result<Self, KeyError> {
+        let at = at_unix_ms.saturating_mul(NANOS_PER_MILLI);
+        if at <= now.get().saturating_mul(NANOS_PER_SECOND) {
+            return Err(KeyError::ExpiryPassed);
+        }
+        Ok(Self(at))
+    }
+
+    pub fn unix_nanos(self) -> u64 {
+        self.0
+    }
 }

@@ -10,9 +10,9 @@ use ferristrace_application::testing::{Bearers, Inert, Untransacted};
 use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, Aggregation, ApiKey, ApiKeys, ApiSecret, ClusterFilter, ClusterReader,
-    ClusterSnapshot, Exemplar, InfraFilter, InfraReader, IssuedKey, KeyId, KeyName, KeyScopes,
-    Membership, Memberships, MetricDescriptor, MetricKind, MetricQuery, MetricReader, NoPhotos,
-    OrgRole, ProjectId, ReadGrant, Resource, Series, SeriesSet, Session, SessionError,
+    ClusterSnapshot, Exemplar, InfraFilter, InfraReader, IssuedKey, KeyExpiry, KeyId, KeyName,
+    KeyScopes, Membership, Memberships, MetricDescriptor, MetricKind, MetricQuery, MetricReader,
+    NoPhotos, OrgRole, ProjectId, ReadGrant, Resource, Series, SeriesSet, Session, SessionError,
     SessionStore, SessionToken, SpanId, StoreError, TenantId, TraceId, UnixSeconds, WhoamiError,
     Window,
 };
@@ -77,6 +77,7 @@ impl ApiKeys for TwoReadKeys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }

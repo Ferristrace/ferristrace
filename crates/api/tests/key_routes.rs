@@ -10,12 +10,12 @@ use ferristrace_application::testing::{Bearers, Inert, Untransacted};
 use ferristrace_application::{Adapters, Ferristrace, Ingestion, Stack};
 use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Assigned, Counted, Created, Fingerprint, IngestKey,
-    IssueDecisions, IssueFilter, IssueReader, IssuedKey, KeyId, KeyName, KeyScope, KeyScopes,
-    Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId, ProjectName,
-    Projects, ReadGrant, Recorded, Renamed, Scope, ServiceEdge, ServiceFilter, ServiceSeries,
-    ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span, SpanCursor, SpanPage,
-    SpanPages, SpanReader, Status, StoreError, TeamId, TenantDirectory, TenantId, TraceFilter,
-    TraceId, TraceSummary, UnixSeconds, UnknownKey, WhoamiError, Window,
+    IssueDecisions, IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScope,
+    KeyScopes, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId,
+    ProjectName, Projects, ReadGrant, Recorded, Renamed, Scope, ServiceEdge, ServiceFilter,
+    ServiceSeries, ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span,
+    SpanCursor, SpanPage, SpanPages, SpanReader, Status, StoreError, TeamId, TenantDirectory,
+    TenantId, TraceFilter, TraceId, TraceSummary, UnixSeconds, UnknownKey, WhoamiError, Window,
 };
 use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
 use prost::Message;
@@ -112,6 +112,7 @@ impl ApiKeys for Vault {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         let mut held = self.held.lock().expect("the lock");
         let seed = u128::try_from(held.len()).expect("a count") + 100;
@@ -126,6 +127,7 @@ impl ApiKeys for Vault {
             created_at_unix_nanos: 1_700_000_000_123_456_789,
             created_by: Some(by),
             last_used_at_unix_nanos: None,
+            expires_at_unix_nanos: expiry.map(KeyExpiry::unix_nanos),
         };
         held.push(Held {
             org,
@@ -1069,4 +1071,56 @@ async fn a_project_bound_read_key_lists_the_placements_of_its_project_only() {
         vec![StatusCode::OK, StatusCode::NOT_FOUND, StatusCode::NOT_FOUND]
     );
     assert_eq!(harness.looked.asked(), vec![Some(a_project(STOREFRONT))]);
+}
+
+#[tokio::test]
+async fn a_key_issued_with_an_expiry_returns_and_lists_it_and_one_without_lists_none() {
+    let harness = Harness::new();
+
+    let timed = harness
+        .issued(r#"{"name":"timed","scopes":["ingest"],"expires_at_ms":4102444800000}"#)
+        .await;
+    let open = harness
+        .issued(r#"{"name":"open","scopes":["ingest"]}"#)
+        .await;
+    let (status, listed) = harness
+        .served(
+            OrgRole::Member,
+            as_session(Method::GET, &keys_of(MINE), None),
+        )
+        .await;
+
+    assert_eq!(timed["key"]["expires_at_ms"], 4_102_444_800_000u64);
+    assert_eq!(open["key"]["expires_at_ms"], serde_json::Value::Null);
+    assert_eq!(status, StatusCode::OK);
+    let listed = read(&listed);
+    assert_eq!(listed["keys"][0]["name"], "timed");
+    assert_eq!(listed["keys"][0]["expires_at_ms"], 4_102_444_800_000u64);
+    assert_eq!(listed["keys"][1]["name"], "open");
+    assert_eq!(listed["keys"][1]["expires_at_ms"], serde_json::Value::Null);
+}
+
+#[tokio::test]
+async fn a_key_issued_with_an_expiry_not_after_now_is_refused_with_422_and_kept_nowhere() {
+    let harness = Harness::new();
+
+    let (status, body) = harness
+        .served(
+            OrgRole::Admin,
+            as_session(
+                Method::POST,
+                &keys_of(MINE),
+                Some(r#"{"name":"late","scopes":["ingest"],"expires_at_ms":0}"#),
+            ),
+        )
+        .await;
+    let (_, listed) = harness
+        .served(
+            OrgRole::Member,
+            as_session(Method::GET, &keys_of(MINE), None),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body}");
+    assert_eq!(read(&listed)["keys"], serde_json::json!([]));
 }

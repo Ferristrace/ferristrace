@@ -134,12 +134,12 @@ export function RuleDetail({ rule, project, mayChange, onEdit, onClose }: { rule
               </div>
             ) : null}
             <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 rounded-md border bg-card px-3 py-2.5 text-control">
-              <dt className="text-muted-foreground">Scope</dt><dd className="m-0 font-mono">{scopeOf(rule.signal)}</dd>
+              <dt className="text-muted-foreground">Scope</dt><dd className="m-0 font-mono">{scopeOf(rule.signal, rule.project)}</dd>
               {rule.signal.kind === 'quota' ? null : <><dt className="text-muted-foreground">Project</dt><dd className="m-0">{project}</dd></>}
               <dt className="text-muted-foreground">Value</dt><dd className="m-0 font-mono">{withUnit(state.value, unit)}</dd>
               <dt className="text-muted-foreground">Since</dt><dd className="m-0 font-mono">{stamp(state.since_ms)}</dd>
               <dt className="text-muted-foreground">Evaluated</dt><dd className="m-0 font-mono">{state.evaluated_ms === null ? 'not yet' : stamp(state.evaluated_ms)}</dd>
-              {rule.signal.kind === 'quota'
+              {rule.signal.kind === 'quota' || rule.signal.kind === 'key_expiry'
                 ? <><dt className="text-muted-foreground">Pending</dt><dd className="m-0 font-mono">{duration(rule.pending_s)}, no data: {rule.no_data}</dd></>
                 : <><dt className="text-muted-foreground">Window</dt><dd className="m-0 font-mono">{duration(rule.window_s)}, pending {duration(rule.pending_s)}, no data: {rule.no_data}</dd></>}
               <dt className="text-muted-foreground">Notifies</dt><dd className="m-0">{named.length ? named.join(', ') : 'nobody'}</dd>

@@ -134,6 +134,7 @@ impl ApiKeys for &Book {
         _name: &crate::access::KeyName,
         _scopes: &crate::access::KeyScopes,
         _by: AccountId,
+        _expiry: Option<crate::access::KeyExpiry>,
     ) -> Result<crate::access::IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }

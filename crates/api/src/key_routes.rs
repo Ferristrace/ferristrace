@@ -33,6 +33,7 @@ struct Held {
     created_at_ms: u64,
     created_by: Option<Uuid>,
     last_used_at_ms: Option<u64>,
+    expires_at_ms: Option<u64>,
 }
 
 impl From<ApiKey> for Held {
@@ -52,6 +53,9 @@ impl From<ApiKey> for Held {
             created_by: key.created_by.map(AccountId::as_uuid),
             last_used_at_ms: key
                 .last_used_at_unix_nanos
+                .map(|nanos| nanos / NANOS_PER_MILLI),
+            expires_at_ms: key
+                .expires_at_unix_nanos
                 .map(|nanos| nanos / NANOS_PER_MILLI),
         }
     }
@@ -78,6 +82,8 @@ pub struct Asked {
     scopes: Vec<String>,
     #[serde(default)]
     project: Option<Uuid>,
+    #[serde(default)]
+    expires_at_ms: Option<u64>,
 }
 
 pub fn key_router<S: Stack>(state: AppState<S>) -> Router
@@ -125,6 +131,7 @@ where
             asked.project.map(ProjectId::new),
             &name,
             &scopes,
+            asked.expires_at_ms,
         )
         .await?;
     tracing::info!(org = %org, key = %issued.key.id, "a key was issued");
@@ -162,6 +169,8 @@ pub enum KeyRefused {
     NoSuchProject,
     #[error("no such key")]
     NoSuchKey,
+    #[error("a key cannot expire before it is issued")]
+    ExpiryPassed,
     #[error("keys are an administrator's to issue and revoke")]
     NotAnAdministrator,
     #[error("the keys could not be read")]
@@ -176,6 +185,7 @@ impl From<KeyError> for KeyRefused {
             KeyError::NotYoursToChange => Self::NotAnAdministrator,
             KeyError::NoSuchProject => Self::NoSuchProject,
             KeyError::NoSuchKey => Self::NoSuchKey,
+            KeyError::ExpiryPassed => Self::ExpiryPassed,
             KeyError::StoreUnreachable => Self::Unavailable,
         }
     }
@@ -185,7 +195,9 @@ impl IntoResponse for KeyRefused {
     fn into_response(self) -> Response {
         let status = match self {
             Self::Reaching(refused) => return refused.into_response(),
-            Self::Name(_) | Self::Scopes(_) => StatusCode::UNPROCESSABLE_ENTITY,
+            Self::Name(_) | Self::Scopes(_) | Self::ExpiryPassed => {
+                StatusCode::UNPROCESSABLE_ENTITY
+            }
             Self::NoSuchOrg | Self::NoSuchProject | Self::NoSuchKey => StatusCode::NOT_FOUND,
             Self::NotAnAdministrator => StatusCode::FORBIDDEN,
             Self::Unavailable => StatusCode::SERVICE_UNAVAILABLE,

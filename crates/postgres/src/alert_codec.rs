@@ -125,6 +125,7 @@ fn signal_of(signal: &Signal) -> Value {
             "service": text(exceptions.service.as_deref()),
         }),
         Signal::Quota => json!({"kind": "quota"}),
+        Signal::KeyExpiry => json!({"kind": "key_expiry"}),
     }
 }
 
@@ -240,6 +241,7 @@ fn decode_signal(value: &Value) -> Option<Signal> {
             service: string(value, "service"),
         })),
         "quota" => Some(Signal::Quota),
+        "key_expiry" => Some(Signal::KeyExpiry),
         _ => None,
     }
 }
@@ -405,7 +407,8 @@ mod tests {
                 | Signal::Llm(_)
                 | Signal::Silence(_)
                 | Signal::Exceptions(_)
-                | Signal::Quota => {
+                | Signal::Quota
+                | Signal::KeyExpiry => {
                     panic!("another kind of signal from a trace or log one")
                 }
             }
@@ -580,6 +583,16 @@ mod tests {
         let stored: serde_json::Value = serde_json::from_str(&encode(&definition)).expect("json");
 
         assert_eq!(stored["signal"], serde_json::json!({"kind": "quota"}));
+        assert_eq!(decode(&encode(&definition)), Some(definition));
+    }
+
+    #[test]
+    fn a_key_expiry_signal_is_stored_by_its_kind_alone_and_reads_back() {
+        let definition = kept(Signal::KeyExpiry);
+
+        let stored: serde_json::Value = serde_json::from_str(&encode(&definition)).expect("json");
+
+        assert_eq!(stored["signal"], serde_json::json!({"kind": "key_expiry"}));
         assert_eq!(decode(&encode(&definition)), Some(definition));
     }
 

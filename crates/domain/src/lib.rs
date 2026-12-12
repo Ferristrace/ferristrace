@@ -36,8 +36,8 @@ pub mod views;
 pub mod testing;
 
 pub use access::{
-    ApiKey, ApiKeys, ApiSecret, BadKeyName, BadScopes, IssuedKey, KeyError, KeyId, KeyName,
-    KeyRing, KeyScope, KeyScopes, ReadGrant, ReadRefusal, Reader, Readers,
+    ApiKey, ApiKeys, ApiSecret, BadKeyName, BadScopes, IssuedKey, KeyError, KeyExpiries, KeyExpiry,
+    KeyId, KeyName, KeyRing, KeyScope, KeyScopes, ReadGrant, ReadRefusal, Reader, Readers,
 };
 pub use agents::{
     Agent as RegisteredAgent, AgentCall, AgentEnrolment, AgentError, AgentGrant, AgentId,

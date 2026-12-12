@@ -401,6 +401,7 @@ pub enum Signal {
     Silence(SilenceSignal),
     Exceptions(ExceptionSignal),
     Quota,
+    KeyExpiry,
 }
 
 impl Signal {
@@ -413,6 +414,7 @@ impl Signal {
             Self::Silence(_) => "silence",
             Self::Exceptions(_) => "exceptions",
             Self::Quota => "quota",
+            Self::KeyExpiry => "key_expiry",
         }
     }
 
@@ -426,7 +428,7 @@ impl Signal {
                 .cloned()
                 .into_iter()
                 .collect(),
-            Self::Llm(_) | Self::Quota => Vec::new(),
+            Self::Llm(_) | Self::Quota | Self::KeyExpiry => Vec::new(),
             Self::Silence(silence) => vec![silence.service.clone()],
             Self::Exceptions(exceptions) => exceptions.service.iter().cloned().collect(),
         }
@@ -440,7 +442,8 @@ impl Signal {
             | Self::Logs(_)
             | Self::Silence(_)
             | Self::Exceptions(_)
-            | Self::Quota => false,
+            | Self::Quota
+            | Self::KeyExpiry => false,
         }
     }
 
@@ -503,7 +506,7 @@ impl Signal {
                 }
                 Ok(())
             }
-            Self::Exceptions(_) | Self::Quota => Ok(()),
+            Self::Exceptions(_) | Self::Quota | Self::KeyExpiry => Ok(()),
         }
     }
 }

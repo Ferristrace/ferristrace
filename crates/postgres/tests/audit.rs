@@ -343,6 +343,7 @@ async fn a_key_actor_is_labelled_with_the_key_name() {
             &KeyName::try_from("collector").expect("a name"),
             &KeyScopes::ingest(),
             owner,
+            None,
         )
         .await
         .expect("a key");

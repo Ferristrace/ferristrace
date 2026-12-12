@@ -1,6 +1,6 @@
 use ferristrace_domain::{
-    ApiKey, IssuedKey, KeyError, KeyId, KeyName, KeyRing, KeyScopes, ProjectId, SessionToken,
-    TenantId, Whoami,
+    ApiKey, Clock, IssuedKey, KeyError, KeyExpiry, KeyId, KeyName, KeyRing, KeyScopes, ProjectId,
+    SessionToken, TenantId, Whoami,
 };
 
 use crate::registry::AccessRepos;
@@ -34,14 +34,18 @@ where
         project: Option<ProjectId>,
         name: &KeyName,
         scopes: &KeyScopes,
+        expires_at_ms: Option<u64>,
     ) -> Result<IssuedKey, KeyError> {
+        let expiry = expires_at_ms
+            .map(|at| KeyExpiry::after(at, self.clock.now()))
+            .transpose()?;
         KeyRing::new(
             Whoami::new(sessions, memberships),
             api_keys,
             projects,
             audit,
         )
-        .issue(token, org, project, name, scopes)
+        .issue(token, org, project, name, scopes, expiry)
         .await
     }
 

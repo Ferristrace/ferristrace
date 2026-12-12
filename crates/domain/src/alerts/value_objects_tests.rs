@@ -329,3 +329,17 @@ fn a_chat_channel_takes_only_the_incoming_webhook_url_its_service_gives() {
         assert!(Destination::parse(kind, url).is_err(), "{url}");
     }
 }
+
+#[test]
+fn a_key_expiry_signal_is_told_by_its_kind_and_names_no_service_and_never_groups() {
+    let signal = Signal::KeyExpiry;
+
+    assert_eq!(signal.kind(), "key_expiry");
+    assert!(signal.services().is_empty());
+    assert!(!signal.groups());
+}
+
+#[test]
+fn a_key_expiry_rule_is_valid() {
+    assert!(Definition::new(parts(Signal::KeyExpiry, 300, 0)).is_ok());
+}

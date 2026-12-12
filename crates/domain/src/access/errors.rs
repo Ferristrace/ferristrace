@@ -31,6 +31,8 @@ pub enum KeyError {
     NoSuchProject,
     #[error("no live key of this organisation carries that id")]
     NoSuchKey,
+    #[error("a key cannot expire before it is issued")]
+    ExpiryPassed,
     #[error("a store could not be reached")]
     StoreUnreachable,
 }

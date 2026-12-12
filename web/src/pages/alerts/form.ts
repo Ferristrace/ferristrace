@@ -97,6 +97,8 @@ export const EXCEPTIONS_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'windowMin'> =
 
 export const QUOTA_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'project'> = { op: '>=', threshold: '80', project: '' }
 
+export const KEY_EXPIRY_DEFAULTS: Pick<Form, 'op' | 'threshold'> = { op: '<=', threshold: '7' }
+
 export const kindChange = (kind: SignalKind): Partial<Form> =>
   kind === 'silence'
     ? { kind, ...SILENCE_DEFAULTS }
@@ -104,7 +106,9 @@ export const kindChange = (kind: SignalKind): Partial<Form> =>
       ? { kind, ...EXCEPTIONS_DEFAULTS }
       : kind === 'quota'
         ? { kind, ...QUOTA_DEFAULTS }
-        : { kind }
+        : kind === 'key_expiry'
+          ? { kind, ...KEY_EXPIRY_DEFAULTS }
+          : { kind }
 
 const minutes = (seconds: number) => String(seconds / 60)
 
@@ -135,7 +139,7 @@ export function formOf(rule: Rule): Form {
   }
   if (signal.kind === 'silence') return { ...base, service: signal.service }
   if (signal.kind === 'exceptions') return { ...base, service: signal.service ?? '' }
-  if (signal.kind === 'quota') return base
+  if (signal.kind === 'quota' || signal.kind === 'key_expiry') return base
   if (signal.kind === 'llm') {
     return {
       ...base,
@@ -198,6 +202,7 @@ function signalOf(form: Form): RuleSignal | string {
   }
   if (form.kind === 'exceptions') return { kind: 'exceptions', service: form.service.trim() || null }
   if (form.kind === 'quota') return { kind: 'quota' }
+  if (form.kind === 'key_expiry') return { kind: 'key_expiry' }
   if (form.kind === 'llm') {
     const filter: LlmFilter = {}
     if (form.llmFeature.trim()) filter.feature = form.llmFeature.trim()

@@ -43,6 +43,7 @@ const KINDS: { value: SignalKind; label: string }[] = [
   { value: 'silence', label: 'Silence' },
   { value: 'exceptions', label: 'New exception' },
   { value: 'quota', label: 'Quota' },
+  { value: 'key_expiry', label: 'Key expiry' },
 ]
 
 const HOUR_MS = 3_600_000
@@ -80,7 +81,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
     if (form.kind === 'metrics' && !allowed.includes(form.aggregation)) setForm((was) => ({ ...was, aggregation: allowed[0] }))
   }, [allowed, form.kind, form.aggregation])
   const built = definitionFrom(form)
-  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.kind === 'exceptions' ? 'groups' : form.kind === 'quota' ? '%' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
+  const unit = 'definition' in built ? unitOf(built.definition.signal, metric?.unit) : form.kind === 'metrics' ? metric?.unit ?? '' : form.kind === 'llm' ? (form.llmMeasure === 'cost' ? '$' : form.llmMeasure === 'p95' ? 'ms' : form.llmMeasure) : form.kind === 'logs' ? 'events' : form.kind === 'silence' ? 'items' : form.kind === 'exceptions' ? 'groups' : form.kind === 'quota' ? '%' : form.kind === 'key_expiry' ? 'days' : form.traceMeasure === 'count' ? 'events' : form.traceMeasure === 'error_rate' ? '%' : 'ms'
   const saving = create.isPending || update.isPending
 
   const toggle = <T,>(held: T[], one: T) => (held.includes(one) ? held.filter((x) => x !== one) : [...held, one])
@@ -167,6 +168,10 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
             <p className="m-0 text-control text-muted-foreground">Fires when the organisation has used this share of its monthly ingest allowance.</p>
           ) : null}
 
+          {form.kind === 'key_expiry' ? (
+            <p className="m-0 text-control text-muted-foreground">Fires when the soonest expiry among the live api keys of the project, or of the organisation with no project, is this many days away or less. An expired key keeps it firing until the key is revoked.</p>
+          ) : null}
+
           {form.kind === 'logs' ? (
             <div className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-3">
@@ -236,7 +241,7 @@ export function RuleEditor({ rule, open, onClose }: { rule: Rule | null; open: b
                 {unit ? <span className="text-control text-muted-foreground">{unit}</span> : null}
               </div>
             </Field>
-            {form.kind === 'quota' ? null : (
+            {form.kind === 'quota' || form.kind === 'key_expiry' ? null : (
               <Field label="Window (min)" htmlFor="ar-w" className="w-28"><Input id="ar-w" mono inputMode="decimal" value={form.windowMin} onChange={(e) => set({ windowMin: e.target.value })} /></Field>
             )}
             <Field label="Pending (min)" htmlFor="ar-pd" className="w-28"><Input id="ar-pd" mono inputMode="decimal" value={form.pendingMin} onChange={(e) => set({ pendingMin: e.target.value })} /></Field>

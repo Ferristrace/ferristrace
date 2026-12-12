@@ -11,9 +11,9 @@ use ferristrace_domain::testing::Notebook;
 use ferristrace_domain::{
     AccountId, Action, ApiKey, ApiKeys, ApiSecret, Dashboard, DashboardCreation, DashboardFile,
     DashboardId, DashboardSaving, DashboardScope, DashboardStore, DashboardSummary, IssuedKey,
-    KeyId, KeyName, KeyScopes, Membership, Memberships, NoPhotos, OrgRole, ProjectId, ReadGrant,
-    Session, SessionError, SessionStore, SessionToken, StoreError, TenantId, UnixSeconds,
-    WhoamiError,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Membership, Memberships, NoPhotos, OrgRole, ProjectId,
+    ReadGrant, Session, SessionError, SessionStore, SessionToken, StoreError, TenantId,
+    UnixSeconds, WhoamiError,
 };
 use serde_json::{Value, json};
 use tower::ServiceExt;
@@ -94,6 +94,7 @@ impl ApiKeys for Keys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }

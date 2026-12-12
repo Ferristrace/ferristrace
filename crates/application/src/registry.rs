@@ -4,10 +4,10 @@ use ferristrace_domain::{
     AccountDirectory, Accounts, Agents as AgentBook, AlertChannels, AlertDuty, AlertEvents,
     AlertOutbox, AlertRules, AlertStates, ApiKeys, AuditTrail, BillingAccounts, ControlPlane,
     DashboardStore, DeployMarks, Devices, ExplorerViews, ExportSource, InboxStore,
-    IncidentAttachments, IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, Memberships,
-    ModelPrices as ModelPriceBook, NotificationSettings, Orgs, Pages, Postmortems, Projects, Roll,
-    Schedules, SessionStore, SessionSwitch, Squads, StatusOutbox, StatusPages, StatusSubscribers,
-    UsageHistory,
+    IncidentAttachments, IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, KeyExpiries,
+    Memberships, ModelPrices as ModelPriceBook, NotificationSettings, Orgs, Pages, Postmortems,
+    Projects, Roll, Schedules, SessionStore, SessionSwitch, Squads, StatusOutbox, StatusPages,
+    StatusSubscribers, UsageHistory,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -352,6 +352,7 @@ pub trait AlertRepos:
     + WatchRepos
     + RepoFor<domain::Projects, Repo: Projects>
     + RepoFor<domain::ModelPrices, Repo: ModelPriceBook>
+    + RepoFor<domain::ApiKeys, Repo: KeyExpiries>
 {
 }
 
@@ -361,6 +362,7 @@ impl<R> AlertRepos for R where
         + WatchRepos
         + RepoFor<domain::Projects, Repo: Projects>
         + RepoFor<domain::ModelPrices, Repo: ModelPriceBook>
+        + RepoFor<domain::ApiKeys, Repo: KeyExpiries>
 {
 }
 
