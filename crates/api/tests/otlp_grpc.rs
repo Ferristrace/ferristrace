@@ -32,6 +32,7 @@ impl<Q: QuotaPolicy + Send + Sync + 'static> Stack for TestStack<Q> {
     type Repos = Fakes;
     type Clock = Inert;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = Inert;
     type IssueStore = Inert;

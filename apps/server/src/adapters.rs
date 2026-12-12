@@ -17,7 +17,7 @@ use ferristrace_domain::{
 };
 use ferristrace_infra::{
     HttpWebhooks, JwksVerifier, MemoryMeter, MemorySink, S3Photos, SmtpMailer, StaticDirectory,
-    SystemClock,
+    SystemClock, WebPusher,
 };
 use ferristrace_postgres::{Postgres, PostgresDirectory};
 use ferristrace_redis::RedisMeter;
@@ -30,6 +30,7 @@ impl Stack for Production {
     type Repos = Postgres<SystemClock>;
     type Clock = SystemClock;
     type Mailer = Relay;
+    type Pusher = WebPusher;
     type Photos = Gallery;
     type SpanStore = ClickhouseReader;
     type IssueStore = ClickhouseIssues;

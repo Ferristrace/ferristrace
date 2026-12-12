@@ -1018,6 +1018,7 @@ struct Rostering {
     pages: Vec<crate::oncall::Page>,
     notices: Vec<crate::oncall::Notice>,
     addresses: Vec<(crate::identity::AccountId, crate::identity::Email)>,
+    devices: Vec<crate::push::Device>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -1274,7 +1275,10 @@ impl crate::oncall::Pages for OncallLedger {
     async fn enqueue(&self, notice: &crate::oncall::Notice) -> Result<(), StoreError> {
         self.with(|held| {
             if !held.notices.iter().any(|kept| {
-                kept.page == notice.page && kept.step == notice.step && kept.to == notice.to
+                kept.page == notice.page
+                    && kept.step == notice.step
+                    && kept.to == notice.to
+                    && kept.channel == notice.channel
             }) {
                 held.notices.push(notice.clone());
             }
@@ -2191,5 +2195,115 @@ impl crate::llm::ModelPrices for PriceLedger {
             .iter()
             .position(|(held, price)| *held == org && price.id == id);
         Ok(at.map(|at| kept.remove(at).1))
+    }
+}
+
+impl crate::push::Devices for OncallLedger {
+    async fn keep(&self, device: &crate::push::Device) -> Result<(), StoreError> {
+        self.with(|held| {
+            held.devices.retain(|kept| kept.endpoint != device.endpoint);
+            held.devices.push(device.clone());
+            let mine: Vec<_> = held
+                .devices
+                .iter()
+                .filter(|kept| kept.account == device.account)
+                .map(|kept| (kept.created_ms, kept.endpoint.clone()))
+                .collect();
+            let excess = mine.len().saturating_sub(crate::push::MAX_DEVICES);
+            let mut oldest = mine;
+            oldest.sort_by_key(|(created_ms, _)| *created_ms);
+            for (_, endpoint) in oldest.into_iter().take(excess) {
+                held.devices.retain(|kept| kept.endpoint != endpoint);
+            }
+        });
+        Ok(())
+    }
+
+    async fn forget(
+        &self,
+        account: crate::identity::AccountId,
+        endpoint: &crate::push::PushEndpoint,
+    ) -> Result<bool, StoreError> {
+        Ok(self.with(|held| {
+            let before = held.devices.len();
+            held.devices
+                .retain(|kept| !(kept.account == account && kept.endpoint == *endpoint));
+            held.devices.len() != before
+        }))
+    }
+
+    async fn drop_gone(&self, endpoint: &crate::push::PushEndpoint) -> Result<(), StoreError> {
+        self.with(|held| held.devices.retain(|kept| kept.endpoint != *endpoint));
+        Ok(())
+    }
+
+    async fn of(
+        &self,
+        account: crate::identity::AccountId,
+    ) -> Result<Vec<crate::push::Device>, StoreError> {
+        Ok(self.with(|held| {
+            let mut mine: Vec<_> = held
+                .devices
+                .iter()
+                .filter(|kept| kept.account == account)
+                .cloned()
+                .collect();
+            mine.sort_by_key(|device| device.created_ms);
+            mine
+        }))
+    }
+}
+
+type Beeped = Vec<(crate::push::PushEndpoint, crate::oncall::PageDispatch)>;
+
+type Answers = Vec<(
+    crate::push::PushEndpoint,
+    Result<(), crate::push::PushRefused>,
+)>;
+
+#[derive(Debug, Clone, Default)]
+pub struct Beeper {
+    beeped: Arc<Mutex<Beeped>>,
+    answers: Arc<Mutex<Answers>>,
+}
+
+impl Beeper {
+    pub fn answer(
+        &self,
+        endpoint: &crate::push::PushEndpoint,
+        outcome: Result<(), crate::push::PushRefused>,
+    ) {
+        let mut answers = self.answers.lock().expect("the beeper lock");
+        answers.retain(|(scripted, _)| scripted != endpoint);
+        answers.push((endpoint.clone(), outcome));
+    }
+
+    pub fn beeped(&self) -> Beeped {
+        self.beeped.lock().expect("the beeper lock").clone()
+    }
+}
+
+impl crate::push::Pusher for Beeper {
+    fn public_key(&self) -> &'static str {
+        "beeper"
+    }
+
+    async fn send_page(
+        &self,
+        to: &crate::push::Device,
+        dispatch: &crate::oncall::PageDispatch,
+    ) -> Result<(), crate::push::PushRefused> {
+        let outcome = self
+            .answers
+            .lock()
+            .expect("the beeper lock")
+            .iter()
+            .find(|(endpoint, _)| *endpoint == to.endpoint)
+            .map_or(Ok(()), |(_, outcome)| outcome.clone());
+        self.beeped
+            .lock()
+            .expect("the beeper lock")
+            .push((to.endpoint.clone(), dispatch.clone()));
+        outcome
     }
 }

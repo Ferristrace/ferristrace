@@ -9,6 +9,7 @@ import { accountQuery, methodsQuery } from '@/auth/api'
 import { isUnauthorized, replayOutdated, wasOutdated } from '@/auth/client'
 import { STALLED, UNREACHABLE, createUserManager, isPublicPath, keepFresh, reauthenticate, safeTarget, signedOut, userManager } from '@/auth/oidc'
 import { sessionState } from '@/auth/renewal'
+import { reconcileDevice } from '@/data/push'
 import { ProviderUnreachable, SignedOut, SignInStalled, SignInUnavailable } from '@/pages/auth/SignInTrouble'
 import { ScopeProvider } from '@/lib/scope'
 import { ThemeProvider, useTheme } from '@/lib/theme'
@@ -65,6 +66,9 @@ function Session({ children }: { children: React.ReactNode }) {
   }, [])
   useEffect(() => setUnreachable(false), [user?.access_token])
   useEffect(() => keepFresh(), [])
+  useEffect(() => {
+    if (state === 'ready' && user) void reconcileDevice().catch(() => undefined)
+  }, [state, user?.profile.sub])
   useEffect(() => {
     if (state === 'absent') void reauthenticate()
   }, [state])

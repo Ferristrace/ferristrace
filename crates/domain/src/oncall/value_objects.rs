@@ -325,6 +325,17 @@ impl PageState {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum PageChannel {
+    Email,
+    Push,
+}
+
+spelled!(PageChannel {
+    Email => "email",
+    Push => "push",
+});
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PageScope {
     #[default]

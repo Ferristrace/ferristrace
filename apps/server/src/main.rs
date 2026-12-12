@@ -30,7 +30,7 @@ use ferristrace_domain::{
 };
 use ferristrace_infra::{
     HttpWebhooks, JwksSettings, JwksVerifier, MailSettings, MemoryMeter, MemorySink,
-    PhotoStoreSettings, S3Photos, SecretSeal, SmtpMailer, StaticDirectory, SystemClock,
+    PhotoStoreSettings, S3Photos, SecretSeal, SmtpMailer, StaticDirectory, SystemClock, WebPusher,
     WebhookSettings, ack_key_from_hex, status_key_from_hex,
 };
 use ferristrace_postgres::{
@@ -85,6 +85,10 @@ async fn main() -> anyhow::Result<()> {
     let config = config::load().context("reading the configuration")?;
     match Cli::parse().command {
         Some(Command::Health) => return health(&config).await,
+        Some(Command::PushKey) => {
+            cli::push_key();
+            return Ok(());
+        }
         Some(command) => return provision(command, &config).await,
         None => {}
     }
@@ -201,6 +205,7 @@ fn control_plane(
     let ack = ack_key_of(config)?;
     let links = status_key_of(config)?;
     let mailer = relay_of(config)?;
+    let pusher = pusher_of(config)?;
     let repos = Postgres::new(pool.clone(), SystemClock)
         .with_seal(seal)
         .with_provision_policy(PROVISIONING)
@@ -217,6 +222,7 @@ fn control_plane(
     let app = Arc::new(
         Ferristrace::<Production>::new(repos, adapters)
             .with_ack_key(ack)
+            .with_pusher(pusher)
             .with_status_key(links)
             .with_agent_tokens(agents)
             .with_prices(config.billing.map(PriceList::from)),
@@ -667,6 +673,17 @@ fn relay_of(config: &Config) -> anyhow::Result<Relay> {
     Ok(Relay::Smtp(Box::new(mailer)))
 }
 
+fn pusher_of(config: &Config) -> anyhow::Result<Option<WebPusher>> {
+    let Some(push) = &config.push else {
+        tracing::warn!("no VAPID key is configured, so pages reach no phone");
+        return Ok(None);
+    };
+    let pusher = WebPusher::new(&push.vapid_private_key, &push.subject)
+        .context("reading push.vapid_private_key and push.subject")?;
+    tracing::info!("pages are pushed to the devices of the person on call");
+    Ok(Some(pusher))
+}
+
 fn guarded_webhooks() -> HttpWebhooks {
     HttpWebhooks::new(WebhookSettings::default())
 }
@@ -713,7 +730,7 @@ fn watch_alerts(
 
 fn watch_pages(state: Option<&State>, stopped: &watch::Receiver<bool>) -> Option<JoinHandle<()>> {
     let state = state?;
-    tracing::info!("pages are escalated and mailed every thirty seconds");
+    tracing::info!("pages are escalated, mailed and pushed every thirty seconds");
     Some(tokio::spawn(escalate_pages(
         Arc::clone(&state.app),
         stopped.clone(),
@@ -822,7 +839,7 @@ async fn escalate_pages(app: Arc<Ferristrace<Production>>, mut stopped: watch::R
                 sent,
                 retried,
                 abandoned,
-                "pages were escalated and mailed"
+                "pages were escalated, mailed and pushed"
             ),
             Err(error) => tracing::error!(%error, "the pages could not be escalated"),
         }

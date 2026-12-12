@@ -703,6 +703,7 @@ impl Stack for Placing {
     type Repos = Fakes;
     type Clock = Inert;
     type Mailer = Inert;
+    type Pusher = Inert;
     type Photos = NoPhotos;
     type SpanStore = ClickhouseReader;
     type IssueStore = Inert;

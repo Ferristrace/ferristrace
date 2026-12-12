@@ -6,8 +6,8 @@ use ferristrace_api::{
     catalogue_router, cluster_router, dashboard_query_router, dashboard_router, explore_router,
     export_router, inbox_router, incident_router, infra_router, issue_router, key_router,
     llm_router, log_router, mark_routes, mcp_router, me_router, methods_router, metric_router,
-    oncall_router, org_router, postmortem_router, release_router, roster_router, site_router,
-    status_router, team_router, usage_router, view_router, workspace_router,
+    oncall_router, org_router, postmortem_router, push_router, release_router, roster_router,
+    site_router, status_router, team_router, usage_router, view_router, workspace_router,
 };
 
 use ferristrace_clickhouse::ClickhousePanelReader;
@@ -66,6 +66,7 @@ fn identity_routes(config: &Config, state: Option<&State>) -> Router {
     };
     offered
         .merge(me_router(state.clone()))
+        .merge(push_router(state.clone()))
         .merge(workspace_router(state.clone()))
 }
 

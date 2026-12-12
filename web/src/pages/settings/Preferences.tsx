@@ -10,6 +10,8 @@ import { because } from '@/auth/client'
 import { useAccount } from '@/auth/session'
 import { useNotificationPreferences, useSetNotificationPreferences, type NotificationKind, type NotificationPreferences } from '@/data/notifications'
 import { timeZoneNames } from '@/data/orgs'
+import { usePushState } from '@/data/push'
+import type { PushState } from '@/lib/push'
 import { usePreferences, useSetPreferences, type AccountPreferences } from '@/data/profile'
 import { useTheme, type ThemePref } from '@/lib/theme'
 import { H, Row, Sub } from './parts'
@@ -68,6 +70,29 @@ function Display() {
         </NativeSelect>
       </Row>
       <div className="px-4 py-3"><Button variant="primary" size="sm" disabled={unchanged || set.isPending} onClick={save}>Save</Button></div>
+    </Card>
+  )
+}
+
+const PUSH_LINES: Record<PushState, string> = {
+  unsupported: 'This browser cannot receive pages.',
+  'ios-not-installed': 'Add FerrisTrace to your home screen, then open it from there to receive pages.',
+  'not-configured': 'This server is not set up to send pages to devices.',
+  blocked: 'Notifications are blocked for this site. Allow them in your browser settings.',
+  off: 'On-call pages will not reach this device.',
+  on: 'On-call pages reach this device.',
+}
+
+function Pages() {
+  const { state, enable, disable, pending } = usePushState()
+  const turn = (action: () => Promise<void>, otherwise: string) => action().catch((error) => toast.error(because(error, otherwise)))
+
+  return (
+    <Card className="overflow-hidden">
+      <Row title="Pages on this device" sub={state === null ? 'Checking this device.' : PUSH_LINES[state]}>
+        {state === 'off' ? <Button size="sm" disabled={pending} onClick={() => turn(enable, 'Pages were not turned on')}>Receive pages on this device</Button> : null}
+        {state === 'on' ? <Button size="sm" disabled={pending} onClick={() => turn(disable, 'Pages were not turned off')}>Stop pages on this device</Button> : null}
+      </Row>
     </Card>
   )
 }
@@ -136,6 +161,8 @@ export function Preferences() {
       <Display />
       <Sub>Notifications</Sub>
       <Notifications />
+      <Sub>On-call</Sub>
+      <Pages />
     </>
   )
 }
