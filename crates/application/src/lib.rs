@@ -16,6 +16,7 @@ mod alerts_silence_tests;
 mod audit;
 mod catalogue;
 mod dashboards;
+mod digest;
 mod explore;
 mod export;
 mod identity;
