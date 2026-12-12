@@ -92,6 +92,7 @@ pub(crate) struct Minting<'a> {
     pub(crate) name: &'a str,
     pub(crate) scopes: &'a [&'a str],
     pub(crate) by: Option<Uuid>,
+    pub(crate) expires_at: Option<i64>,
 }
 
 pub(crate) async fn mint_on(
@@ -105,8 +106,8 @@ pub(crate) async fn mint_on(
 
     let row = sqlx::query(
         "INSERT INTO api_keys \
-         (id, org_id, project_id, prefix, hash, secret_digest, name, scopes, created_by) \
-         VALUES (gen_random_uuid(), $1, $2, $3, '', $4, $5, $6, $7) \
+         (id, org_id, project_id, prefix, hash, secret_digest, name, scopes, created_by, expires_at) \
+         VALUES (gen_random_uuid(), $1, $2, $3, '', $4, $5, $6, $7, $8) \
          RETURNING id AS id, created_at AS created_at",
     )
     .bind(minting.org.as_uuid())
@@ -116,6 +117,7 @@ pub(crate) async fn mint_on(
     .bind(minting.name)
     .bind(minting.scopes)
     .bind(minting.by)
+    .bind(minting.expires_at)
     .fetch_one(connection)
     .await?;
 
@@ -150,6 +152,7 @@ pub(crate) async fn ingest_on(
             name: "",
             scopes: &[KeyScope::Ingest.as_str()],
             by: None,
+            expires_at: None,
         },
     )
     .await?)
@@ -209,10 +212,12 @@ impl<C: Clock + Send + Sync> TenantDirectory for PostgresDirectory<C> {
              FROM api_keys k \
              JOIN orgs o ON o.id = k.org_id \
              JOIN plans p ON p.id = o.plan_id \
-             WHERE k.prefix = $1 AND k.revoked_at IS NULL AND $2 = ANY(k.scopes)",
+             WHERE k.prefix = $1 AND k.revoked_at IS NULL AND $2 = ANY(k.scopes) \
+             AND (k.expires_at IS NULL OR k.expires_at > $3)",
         )
         .bind(prefix)
         .bind(KeyScope::Ingest.as_str())
+        .bind(to_nanos(self.clock.now()))
         .fetch_optional(&self.pool)
         .await
         .map_err(|error| {

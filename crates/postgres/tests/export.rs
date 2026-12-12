@@ -121,6 +121,7 @@ async fn furnished(pool: &PgPool, name: &str, tag: &str) -> Furnished {
             &KeyName::try_from(format!("key-{tag}").as_str()).expect("a key name"),
             &KeyScopes::ingest(),
             owner,
+            None,
         )
         .await
         .expect("a key");

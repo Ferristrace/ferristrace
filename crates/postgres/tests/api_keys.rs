@@ -119,6 +119,7 @@ async fn an_issued_key_is_listed_with_its_name_scopes_and_creator_but_no_secret(
             &a_name("edge collector"),
             &scopes(&[KeyScope::Read, KeyScope::Ingest]),
             owner,
+            None,
         )
         .await
         .expect("the issue");
@@ -163,6 +164,7 @@ async fn a_read_key_grants_its_organisation_and_project_and_notes_its_use() {
             &a_name("dashboards"),
             &scopes(&[KeyScope::Read]),
             owner,
+            None,
         )
         .await
         .expect("the issue");
@@ -189,7 +191,14 @@ async fn an_ingest_key_a_wrong_secret_and_a_malformed_one_grant_nothing() {
     let (org, owner) = an_org(&pool, "owner@example.com").await;
     let keys = backend::api_keys(&pg);
     let ingest = keys
-        .issue(org, None, &a_name("collector"), &KeyScopes::ingest(), owner)
+        .issue(
+            org,
+            None,
+            &a_name("collector"),
+            &KeyScopes::ingest(),
+            owner,
+            None,
+        )
         .await
         .expect("the issue");
     let read = keys
@@ -199,6 +208,7 @@ async fn an_ingest_key_a_wrong_secret_and_a_malformed_one_grant_nothing() {
             &a_name("dashboards"),
             &scopes(&[KeyScope::Read]),
             owner,
+            None,
         )
         .await
         .expect("the issue");
@@ -229,6 +239,7 @@ async fn a_read_only_key_does_not_resolve_through_the_ingest_directory() {
             &a_name("dashboards"),
             &scopes(&[KeyScope::Read]),
             owner,
+            None,
         )
         .await
         .expect("the issue");
@@ -239,6 +250,7 @@ async fn a_read_only_key_does_not_resolve_through_the_ingest_directory() {
             &a_name("everything"),
             &scopes(&[KeyScope::Ingest, KeyScope::Read]),
             owner,
+            None,
         )
         .await
         .expect("the issue");
@@ -293,6 +305,7 @@ async fn a_revoked_key_neither_grants_nor_ingests_nor_is_listed() {
             &a_name("everything"),
             &scopes(&[KeyScope::Ingest, KeyScope::Read]),
             owner,
+            None,
         )
         .await
         .expect("the issue");
@@ -331,6 +344,7 @@ async fn one_organisation_neither_lists_nor_revokes_the_keys_of_another() {
             &a_name("collector"),
             &KeyScopes::ingest(),
             owner,
+            None,
         )
         .await
         .expect("the issue");

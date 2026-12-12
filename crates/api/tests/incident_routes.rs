@@ -16,11 +16,11 @@ use ferristrace_domain::{
     AccountId, Action, Actor, AgentId, AgentScope, AgentScopes, AgentToken, AgentTokens,
     AlertRules, AlertSeverity, AlertStates, AlertStatus, ApiKey, ApiKeys, ApiSecret, Assigned,
     AuditEntry, AuditTrail, Comparison, Condition, Created, Definition, DefinitionParts,
-    Delegation, IssuedKey, KeyId, KeyName, KeyScopes, Labels, Membership, Memberships,
-    NoDataPolicy, NoPhotos, OrgRole, Project, ProjectId, ProjectName, Projects, ReadGrant,
-    RegisteredAgent, Renamed, RuleDraft, RuleId, RuleName, RuleState, SeriesState, Session,
-    SessionError, SessionStore, SessionToken, Signal, StoreError, TargetKind, TeamId, TenantId,
-    TokenRefusal, TraceMeasure, TraceSignal, UnixSeconds, VerifiedToken, WhoamiError,
+    Delegation, IssuedKey, KeyExpiries, KeyExpiry, KeyId, KeyName, KeyScopes, Labels, Membership,
+    Memberships, NoDataPolicy, NoPhotos, OrgRole, Project, ProjectId, ProjectName, Projects,
+    ReadGrant, RegisteredAgent, Renamed, RuleDraft, RuleId, RuleName, RuleState, SeriesState,
+    Session, SessionError, SessionStore, SessionToken, Signal, StoreError, TargetKind, TeamId,
+    TenantId, TokenRefusal, TraceMeasure, TraceSignal, UnixSeconds, VerifiedToken, WhoamiError,
 };
 use ferristrace_infra::FixedClock;
 use serde_json::{Value, json};
@@ -101,6 +101,7 @@ impl ApiKeys for TwoKeys {
         _name: &KeyName,
         _scopes: &KeyScopes,
         _by: AccountId,
+        _expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         Err(StoreError::Unreachable)
     }
@@ -1633,4 +1634,14 @@ async fn spec_l13_14_the_insights_count_incidents_and_time_their_acknowledgement
         "a bound key sees its project only"
     );
     let _ = other;
+}
+
+impl KeyExpiries for TwoKeys {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
+    }
 }

@@ -125,6 +125,7 @@ fn signal_of(signal: &Signal) -> Value {
             "service": text(exceptions.service.as_deref()),
         }),
         Signal::Quota => json!({"kind": "quota"}),
+        Signal::KeyExpiry => json!({"kind": "key_expiry"}),
     }
 }
 
@@ -240,6 +241,7 @@ fn decode_signal(value: &Value) -> Option<Signal> {
             service: string(value, "service"),
         })),
         "quota" => Some(Signal::Quota),
+        "key_expiry" => Some(Signal::KeyExpiry),
         _ => None,
     }
 }
@@ -405,7 +407,8 @@ mod tests {
                 | Signal::Llm(_)
                 | Signal::Silence(_)
                 | Signal::Exceptions(_)
-                | Signal::Quota => {
+                | Signal::Quota
+                | Signal::KeyExpiry => {
                     panic!("another kind of signal from a trace or log one")
                 }
             }

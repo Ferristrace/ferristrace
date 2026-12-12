@@ -10,12 +10,12 @@ use ferristrace_application::testing::{Bearers, Inert, Untransacted};
 use ferristrace_application::{Adapters, Ferristrace, Ingestion, Stack};
 use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Assigned, Counted, Created, Fingerprint, IngestKey,
-    IssueDecisions, IssueFilter, IssueReader, IssuedKey, KeyId, KeyName, KeyScope, KeyScopes,
-    Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId, ProjectName,
-    Projects, ReadGrant, Recorded, Renamed, Scope, ServiceEdge, ServiceFilter, ServiceSeries,
-    ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span, SpanCursor, SpanPage,
-    SpanPages, SpanReader, Status, StoreError, TeamId, TenantDirectory, TenantId, TraceFilter,
-    TraceId, TraceSummary, UnixSeconds, UnknownKey, WhoamiError, Window,
+    IssueDecisions, IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScope,
+    KeyScopes, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId,
+    ProjectName, Projects, ReadGrant, Recorded, Renamed, Scope, ServiceEdge, ServiceFilter,
+    ServiceSeries, ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span,
+    SpanCursor, SpanPage, SpanPages, SpanReader, Status, StoreError, TeamId, TenantDirectory,
+    TenantId, TraceFilter, TraceId, TraceSummary, UnixSeconds, UnknownKey, WhoamiError, Window,
 };
 use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
 use prost::Message;
@@ -112,6 +112,7 @@ impl ApiKeys for Vault {
         name: &KeyName,
         scopes: &KeyScopes,
         by: AccountId,
+        expiry: Option<KeyExpiry>,
     ) -> Result<IssuedKey, StoreError> {
         let mut held = self.held.lock().expect("the lock");
         let seed = u128::try_from(held.len()).expect("a count") + 100;
@@ -126,6 +127,7 @@ impl ApiKeys for Vault {
             created_at_unix_nanos: 1_700_000_000_123_456_789,
             created_by: Some(by),
             last_used_at_unix_nanos: None,
+            expires_at_unix_nanos: expiry.map(KeyExpiry::unix_nanos),
         };
         held.push(Held {
             org,

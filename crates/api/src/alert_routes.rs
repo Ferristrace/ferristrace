@@ -109,6 +109,7 @@ enum SignalBody {
         service: Option<String>,
     },
     Quota,
+    KeyExpiry,
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -190,6 +191,7 @@ impl SignalBody {
                 service: exceptions.service.as_deref().map(ToOwned::to_owned),
             },
             Signal::Quota => Self::Quota,
+            Signal::KeyExpiry => Self::KeyExpiry,
         }
     }
 
@@ -284,6 +286,7 @@ impl SignalBody {
                 service: given(service),
             })),
             Self::Quota => Ok(Signal::Quota),
+            Self::KeyExpiry => Ok(Signal::KeyExpiry),
         }
     }
 }

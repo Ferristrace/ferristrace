@@ -171,6 +171,7 @@ async fn issuing_a_key_builds_every_repository_from_one_transaction_and_commits_
             None,
             &KeyName::try_from("ci").expect("a name"),
             &KeyScopes::ingest(),
+            None,
         )
         .await
         .expect("an owner issues a key");

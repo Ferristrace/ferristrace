@@ -6,11 +6,12 @@ use ferristrace_domain::{
     Aggregation, AlertBook, AlertError, AlertEvent, AlertStatus, Buckets, ChannelBook,
     ChannelChange, ChannelId, ChannelName, ChannelView, Chat, Clock, Counted, Courier,
     CulpritReader, Culprits, Definition, Delivery, Design, Destination, Drained, Evaluator,
-    Followers, IssuedChannel, Labels, LlmReader, LlmSignal, LogQuery, LogReader, LogSignal,
-    MetricQuery, MetricReader, MetricSignal, ModelPrices, NewIssues, Observation, Paging, Preview,
-    PriceBook, ProbeError, ProjectId, Reader, Readers, RuleDraft, RuleId, RulePatch, ServiceFilter,
-    ServicePulse, SessionToken, Signal, SignalProbe, SpanReader, Spend, TenantId, Tick,
-    TraceMeasure, TraceSignal, Unmetered, UsageReader, Watched, Whoami, Window,
+    Followers, IssuedChannel, KeyExpiries, Labels, LlmReader, LlmSignal, LogQuery, LogReader,
+    LogSignal, MetricQuery, MetricReader, MetricSignal, ModelPrices, NewIssues, Observation,
+    Paging, Preview, PriceBook, ProbeError, ProjectId, Reader, Readers, RuleDraft, RuleId,
+    RulePatch, ServiceFilter, ServicePulse, SessionToken, Signal, SignalProbe, SpanReader, Spend,
+    StoreError, TenantId, Tick, TraceMeasure, TraceSignal, Unmetered, UsageReader, Watched, Whoami,
+    Window,
 };
 
 use crate::registry::AlertRepos;
@@ -18,15 +19,30 @@ use crate::{Ferristrace, Stack, transactional};
 
 const NANOS_PER_MILLI: f64 = 1_000_000.0;
 const PERCENT: f64 = 100.0;
+const NANOS_PER_DAY: f64 = 86_400_000_000_000.0;
+
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoKeys;
+
+impl KeyExpiries for NoKeys {
+    async fn soonest_expiry(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+    ) -> Result<Option<u64>, StoreError> {
+        Ok(None)
+    }
+}
 
 #[derive(Debug)]
-pub struct SignalReaders<'a, R, L, M, I, P, U = Unmetered> {
+pub struct SignalReaders<'a, R, L, M, I, P, U = Unmetered, K = NoKeys> {
     spans: Option<&'a R>,
     logs: Option<&'a L>,
     metrics: Option<&'a M>,
     llm: Option<&'a I>,
     prices: &'a P,
     quota: Option<(&'a Allowances, &'a U)>,
+    keys: Option<&'a K>,
 }
 
 impl<'a, R, L, M, I, P> SignalReaders<'a, R, L, M, I, P> {
@@ -44,16 +60,17 @@ impl<'a, R, L, M, I, P> SignalReaders<'a, R, L, M, I, P> {
             llm,
             prices,
             quota: None,
+            keys: None,
         }
     }
 }
 
-impl<'a, R, L, M, I, P, U> SignalReaders<'a, R, L, M, I, P, U> {
+impl<'a, R, L, M, I, P, U, K> SignalReaders<'a, R, L, M, I, P, U, K> {
     pub fn with_quota<V>(
         self,
         allowances: Option<&'a Allowances>,
         usage: &'a V,
-    ) -> SignalReaders<'a, R, L, M, I, P, V> {
+    ) -> SignalReaders<'a, R, L, M, I, P, V, K> {
         SignalReaders {
             spans: self.spans,
             logs: self.logs,
@@ -61,11 +78,24 @@ impl<'a, R, L, M, I, P, U> SignalReaders<'a, R, L, M, I, P, U> {
             llm: self.llm,
             prices: self.prices,
             quota: allowances.map(|allowances| (allowances, usage)),
+            keys: self.keys,
+        }
+    }
+
+    pub fn with_keys<J>(self, keys: &'a J) -> SignalReaders<'a, R, L, M, I, P, U, J> {
+        SignalReaders {
+            spans: self.spans,
+            logs: self.logs,
+            metrics: self.metrics,
+            llm: self.llm,
+            prices: self.prices,
+            quota: self.quota,
+            keys: Some(keys),
         }
     }
 }
 
-impl<R, L, M, I, P, U> SignalProbe for SignalReaders<'_, R, L, M, I, P, U>
+impl<R, L, M, I, P, U, K> SignalProbe for SignalReaders<'_, R, L, M, I, P, U, K>
 where
     R: SpanReader + CulpritReader + ServicePulse + Sync,
     L: LogReader + CulpritReader + Sync,
@@ -73,6 +103,7 @@ where
     I: LlmReader + NewIssues + Sync,
     P: ModelPrices + Sync,
     U: UsageReader + Sync,
+    K: KeyExpiries + Sync,
 {
     async fn observe(
         &self,
@@ -121,6 +152,11 @@ where
                     allowance.percent_used(usage.used(org).await),
                 )])
             }
+            Signal::KeyExpiry => {
+                let keys = self.keys.ok_or(ProbeError::Unavailable)?;
+                let soonest = keys.soonest_expiry(org, project).await?;
+                Ok(vec![unlabelled(soonest.map(|at| days_until(at, window)))])
+            }
         }
     }
 
@@ -148,9 +184,11 @@ where
                     .await?;
                 Culprits::of_labels(&groups_of(&fresh))
             }
-            Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) | Signal::Quota => {
-                Culprits::of_labels(labels)
-            }
+            Signal::Metrics(_)
+            | Signal::Llm(_)
+            | Signal::Silence(_)
+            | Signal::Quota
+            | Signal::KeyExpiry => Culprits::of_labels(labels),
         })
     }
 }
@@ -167,6 +205,10 @@ fn groups_of(fresh: &[Counted]) -> Labels {
             })
             .collect(),
     )
+}
+
+fn days_until(at_unix_nanos: u64, window: Window) -> f64 {
+    (at_unix_nanos as f64 - window.to_unix_nanos() as f64) / NANOS_PER_DAY
 }
 
 fn unlabelled(value: Option<f64>) -> Observation {
@@ -347,7 +389,7 @@ fn folded(aggregation: Aggregation, values: impl Iterator<Item = f64>) -> Option
     })
 }
 
-type StackReaders<'a, S, P> = SignalReaders<
+type StackReaders<'a, S, P, K> = SignalReaders<
     'a,
     <S as Stack>::SpanStore,
     <S as Stack>::LogStore,
@@ -355,13 +397,14 @@ type StackReaders<'a, S, P> = SignalReaders<
     <S as Stack>::IssueStore,
     P,
     <S as Stack>::Meter,
+    K,
 >;
 
 impl<S: Stack> Ferristrace<S>
 where
     S::Repos: AlertRepos,
 {
-    fn signal_readers<'a, P>(&'a self, prices: &'a P) -> StackReaders<'a, S, P> {
+    fn signal_readers<'a, P, K>(&'a self, prices: &'a P, keys: &'a K) -> StackReaders<'a, S, P, K> {
         SignalReaders::new(
             self.span_store.as_ref(),
             self.log_store.as_ref(),
@@ -370,6 +413,7 @@ where
             prices,
         )
         .with_quota(self.allowances.as_ref(), &self.meter)
+        .with_keys(keys)
     }
 
     #[transactional(sessions, memberships, api_keys, projects, alert_rules, alert_states, alert_events, alert_channels, schedules, audit, unavailable = AlertError::StoreUnreachable)]
@@ -552,7 +596,7 @@ where
         definition: &Definition,
     ) -> Result<Preview, AlertError> {
         AlertBook::new(
-            Readers::new(Whoami::new(sessions, memberships), api_keys),
+            Readers::new(Whoami::new(sessions, memberships), &api_keys),
             projects,
             alert_rules,
             alert_states,
@@ -566,7 +610,7 @@ where
             org,
             project,
             definition,
-            &self.signal_readers(&model_prices),
+            &self.signal_readers(&model_prices, &api_keys),
             self.clock.now(),
         )
         .await
@@ -693,7 +737,7 @@ where
         async move { self.deliver_once().await }
     }
 
-    #[transactional(alert_rules, alert_states, alert_events, alert_outbox, alert_duty, incidents, incident_timeline, schedules, pages, model_prices, unavailable = AlertError::StoreUnreachable)]
+    #[transactional(api_keys, alert_rules, alert_states, alert_events, alert_outbox, alert_duty, incidents, incident_timeline, schedules, pages, model_prices, unavailable = AlertError::StoreUnreachable)]
     async fn evaluate_once(&self) -> Result<Tick, AlertError> {
         Evaluator::new(
             alert_rules,
@@ -701,7 +745,7 @@ where
             alert_events,
             alert_outbox,
             alert_duty,
-            self.signal_readers(&model_prices),
+            self.signal_readers(&model_prices, &api_keys),
             Followers::new(incidents, incident_timeline),
             Paging::new(schedules, pages).escalating_after(self.escalate_after_secs),
         )

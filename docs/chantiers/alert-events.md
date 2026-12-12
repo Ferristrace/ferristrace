@@ -98,6 +98,43 @@ One agent compiles at a time.
 | WS1 Rust tests | Sonnet | domain `value_objects_tests.rs` and `quota_tests.rs`, postgres codec tests, `crates/api/tests/alert_routes.rs`, new `crates/application/src/alerts_quota_tests.rs` | done |
 | WS2 web | Sonnet | `web/src/pages/alerts/`, `web/src/data/alerts.ts`, `web/tests/` | done |
 
+## PR 4: a key close to its expiry
+
+Contracts (frozen):
+- `api_keys.expires_at bigint` (unix nanos), nullable. Existing keys keep none.
+- `ApiKey::expires_at_unix_nanos: Option<u64>`. `KeyExpiry::after(at_unix_ms, now) -> Result<KeyExpiry, KeyError>` refuses an instant not after now with `KeyError::ExpiryPassed`.
+- `ApiKeys::issue(org, project, name, scopes, by, expiry: Option<KeyExpiry>)`; `KeyRing::issue` and `Ferristrace::issue_key(.., expires_at_ms: Option<u64>)` carry it. The audit entry notes `expires_at_unix_nanos`.
+- `POST /api/orgs/{org}/keys` takes an optional `expires_at_ms`; a past one is 422. The listed keys carry `expires_at_ms` or null.
+- An expired key is refused at ingest (`PostgresDirectory::resolve`) and at `/api` (`ApiKeys::grant_for`), exactly like a revoked one.
+- Port `KeyExpiries::soonest_expiry(org, project) -> Result<Option<u64>, StoreError>` in `domain::access::ports`: the smallest `expires_at` among the organisation's keys not revoked, expired ones included; with a project, only that project's keys and the keys of no project. `AlertRepos` requires it of the api keys repo.
+- `Signal::KeyExpiry`, a unit variant, kind `"key_expiry"`. The probe reads `(soonest - window end) / one day` as a fraction of days; no key with an expiry reads no data. An expired key not yet revoked reads negative, so the rule keeps firing until the key is revoked.
+- `SignalReaders` takes an eighth type parameter `K: KeyExpiries`, defaulting to `NoKeys`; `.with_keys(&K)` adds it. The evaluator and the preview pass the transaction's api keys.
+- Stored and sent as `{"kind":"key_expiry"}`.
+- The CLI and the provisioning keys keep no expiry.
+
+Web:
+- The key issuance form offers an optional expiry date; the key list shows it, and marks an expired key.
+- An eighth signal, "Key expiry", scoped to the rule's project like the others. Picking it sets `<=` `7` and hides the window; the unit reads "days". The summary reads `days to the soonest key expiry <= 7`; the scope reads "keys of the project" or "every key". The link opens the API keys settings.
+
+Acceptance:
+1. A key issued with an expiry lists it; one issued with a past expiry is refused with 422; one issued without lists none.
+2. An expired key is refused at ingest and at `/api`; a key not yet expired is accepted.
+3. `soonest_expiry` returns the smallest expiry among the live keys of the organisation; revoked keys and other organisations' keys do not count; with a project, another project's keys do not count.
+4. A key expiring in 5 days reads 5 (to the window end); a rule `<= 7` fires, `<= 3` does not; no key with an expiry reads no data.
+5. A stored key expiry rule reads back unchanged; the API accepts `{"kind":"key_expiry"}`.
+6. The editor creates and edits a key expiry rule; the key form issues a key with an expiry.
+
+## Workstreams, PR 4
+
+One agent compiles at a time.
+
+| WS | Owner | Files | State |
+|---|---|---|---|
+| WS0 contracts | Opus | domain access and alerts, application probe, issue use case and registry, api key and alert bodies, codec arm | done |
+| WS1 Postgres and compile | Sonnet | `crates/postgres/` (migration, `api_keys.rs`, `keys.rs`), every `ApiKeys` fake and `ApiKey` literal | |
+| WS2 Rust tests | Sonnet | domain, postgres, application and api tests for the acceptance lines | |
+| WS3 web | Sonnet | `web/src/` key settings and alerts, `web/tests/` | |
+
 ## Decisions
 
 - Each event is a `Signal` kind rather than a separate notifier, so routing, paging, silencing and history come for free (ADR 0043).
