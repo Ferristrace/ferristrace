@@ -754,6 +754,7 @@ async fn every_duty_a_replica_may_lead_is_one_the_database_accepts() {
             ferristrace_domain::Duty::Announce,
             ferristrace_domain::Duty::Deploys,
             ferristrace_domain::Duty::Narrate,
+            ferristrace_domain::Duty::Digest,
         ] {
             led.push(ferristrace_domain::AlertDuty::lead(&duty, one, 1).await);
         }

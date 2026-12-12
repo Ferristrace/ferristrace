@@ -1508,6 +1508,7 @@ dependencies = [
  "ferristrace-infra",
  "ferristrace-macros",
  "hex",
+ "jiff 1.1.0",
  "rand 0.10.4",
  "serde_json",
  "sqlx",

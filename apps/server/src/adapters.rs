@@ -10,10 +10,10 @@ use ferristrace_domain::telemetry::{
     BillingHour, CounterUnreachable, HourTotal, HourlyCounters, StaticQuota,
 };
 use ferristrace_domain::{
-    AlertMailer, Carried, DecompressedBytes, DeliveryError, Dispatch, Email, EmailList, IngestKey,
-    Letter, LogRecord, LogSink, Metric, MetricSink, NoPhotos, PageDispatch, Photo, PhotoError,
-    Photos, Pictured, Portrait, ProjectId, Scope, SinkError, Span, SpanSink, StatusMailer,
-    TenantDirectory, TenantId, UnknownKey, UsageMeter, UsageReader,
+    AlertMailer, Carried, DecompressedBytes, DeliveryError, Digest, DigestMailer, Dispatch, Email,
+    EmailList, IngestKey, Letter, LogRecord, LogSink, Metric, MetricSink, NoPhotos, PageDispatch,
+    Photo, PhotoError, Photos, Pictured, Portrait, ProjectId, Scope, SinkError, Span, SpanSink,
+    StatusMailer, TenantDirectory, TenantId, UnknownKey, UsageMeter, UsageReader,
 };
 use ferristrace_infra::{
     HttpWebhooks, JwksVerifier, MemoryMeter, MemorySink, S3Photos, SmtpMailer, StaticDirectory,
@@ -127,6 +127,18 @@ impl StatusMailer for Relay {
                 tracing::warn!(
                     "a status page email was to be sent but no mail relay is configured"
                 );
+                Err(DeliveryError::new("no mail relay is configured"))
+            }
+        }
+    }
+}
+
+impl DigestMailer for Relay {
+    async fn send_digest(&self, to: &Email, digest: &Digest) -> Result<(), DeliveryError> {
+        match self {
+            Self::Smtp(mailer) => mailer.send_digest(to, digest).await,
+            Self::Unreachable => {
+                tracing::warn!("a weekly digest was to be mailed but no mail relay is configured");
                 Err(DeliveryError::new("no mail relay is configured"))
             }
         }

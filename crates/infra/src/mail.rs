@@ -25,9 +25,9 @@ pub enum MailError {
 
 #[derive(Debug, Clone)]
 pub struct SmtpMailer {
-    transport: AsyncSmtpTransport<Tokio1Executor>,
-    from: Mailbox,
-    base_url: String,
+    pub(crate) transport: AsyncSmtpTransport<Tokio1Executor>,
+    pub(crate) from: Mailbox,
+    pub(crate) base_url: String,
 }
 
 impl SmtpMailer {
@@ -265,7 +265,7 @@ pub fn utc_timestamp(at_ms: u64) -> String {
     )
 }
 
-fn escape_html(raw: &str) -> String {
+pub(crate) fn escape_html(raw: &str) -> String {
     let mut out = String::with_capacity(raw.len());
     for ch in raw.chars() {
         match ch {
