@@ -158,6 +158,40 @@ pub trait SignalProbe {
     ) -> impl Future<Output = Result<Culprits, ProbeError>> + Send;
 }
 
+pub trait ServicePulse {
+    fn heard(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+        service: &str,
+        window: Window,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send;
+}
+
+impl<T: ServicePulse + Sync> ServicePulse for &T {
+    fn heard(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+        service: &str,
+        window: Window,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send {
+        (*self).heard(org, project, service, window)
+    }
+}
+
+impl<T: ServicePulse + Send + Sync> ServicePulse for std::sync::Arc<T> {
+    fn heard(
+        &self,
+        org: TenantId,
+        project: Option<ProjectId>,
+        service: &str,
+        window: Window,
+    ) -> impl Future<Output = Result<u64, StoreError>> + Send {
+        self.as_ref().heard(org, project, service, window)
+    }
+}
+
 pub trait CulpritReader {
     fn culprits(
         &self,

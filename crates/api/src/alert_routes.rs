@@ -13,8 +13,8 @@ use ferristrace_domain::{
     BadRule, ChannelChange, ChannelId, ChannelKind, ChannelName, ChannelView, Chat, Comparison,
     Condition, Definition, DefinitionParts, Delivery, Destination, IssuedChannel, Labels, LlmGroup,
     LlmMeasure, LlmSignal, LogSignal, Mentions, MetricSignal, NoDataPolicy, Preview, ProjectId,
-    RuleDraft, RuleId, RuleName, RulePatch, ScheduleId, SeriesState, Severity, Signal, TenantId,
-    TraceMeasure, TraceSignal, Watched,
+    RuleDraft, RuleId, RuleName, RulePatch, ScheduleId, SeriesState, Severity, Signal,
+    SilenceSignal, TenantId, TraceMeasure, TraceSignal, Watched,
 };
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::json;
@@ -101,6 +101,9 @@ enum SignalBody {
         #[serde(default)]
         filter: LlmFilterBody,
     },
+    Silence {
+        service: String,
+    },
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
@@ -174,6 +177,9 @@ impl SignalBody {
                     model: llm.model.as_deref().map(ToOwned::to_owned),
                     project: llm.project.map(ProjectId::as_uuid),
                 },
+            },
+            Signal::Silence(silence) => Self::Silence {
+                service: silence.service.to_string(),
             },
         }
     }
@@ -261,6 +267,9 @@ impl SignalBody {
                 customer: filter.customer.map(|held| held.trim().into()),
                 model: filter.model.map(|held| held.trim().into()),
                 project: filter.project.map(ProjectId::new),
+            })),
+            Self::Silence { service } => Ok(Signal::Silence(SilenceSignal {
+                service: service.trim().into(),
             })),
         }
     }

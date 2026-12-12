@@ -91,6 +91,10 @@ const ids = (text: string) => text.split(/[\s,]+/).filter((part) => part.length 
 
 const list = (text: string) => text.split(/[,\n]/).map((part) => part.trim()).filter((part) => part.length > 0)
 
+export const SILENCE_DEFAULTS: Pick<Form, 'op' | 'threshold' | 'windowMin'> = { op: '<', threshold: '1', windowMin: '10' }
+
+export const kindChange = (kind: SignalKind): Partial<Form> => (kind === 'silence' ? { kind, ...SILENCE_DEFAULTS } : { kind })
+
 const minutes = (seconds: number) => String(seconds / 60)
 
 export function formOf(rule: Rule): Form {
@@ -118,6 +122,7 @@ export function formOf(rule: Rule): Form {
   if (signal.kind === 'logs') {
     return { ...base, logServices: signal.services.join(', '), logSeverities: signal.severities, logText: signal.q ?? '', logAttrs: signal.attrs.join(', ') }
   }
+  if (signal.kind === 'silence') return { ...base, service: signal.service }
   if (signal.kind === 'llm') {
     return {
       ...base,
@@ -173,6 +178,10 @@ function signalOf(form: Form): RuleSignal | string {
       attrs,
       measure: 'count',
     }
+  }
+  if (form.kind === 'silence') {
+    if (!form.service.trim()) return 'Choose a service'
+    return { kind: 'silence', service: form.service.trim() }
   }
   if (form.kind === 'llm') {
     const filter: LlmFilter = {}

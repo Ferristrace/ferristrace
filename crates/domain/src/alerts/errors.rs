@@ -23,6 +23,8 @@ pub enum BadRule {
     GroupBy { max: usize },
     #[error("an llm filter value cannot be blank")]
     LlmFilter,
+    #[error("a silence rule names the service it watches")]
+    SilentService,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]

@@ -120,6 +120,18 @@ fn a_summary(name: &str) -> ServiceSummary {
     }
 }
 
+impl ferristrace_domain::ServicePulse for TwoSpans {
+    async fn heard(
+        &self,
+        _org: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: &str,
+        _window: ferristrace_domain::Window,
+    ) -> Result<u64, ferristrace_domain::StoreError> {
+        Ok(0)
+    }
+}
+
 impl ferristrace_domain::CulpritReader for TwoSpans {
     async fn culprits(
         &self,
@@ -412,6 +424,18 @@ impl PlacementReader for TwoSpans {
     }
 }
 
+impl ferristrace_domain::ServicePulse for NoSpans {
+    async fn heard(
+        &self,
+        _org: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: &str,
+        _window: ferristrace_domain::Window,
+    ) -> Result<u64, ferristrace_domain::StoreError> {
+        Ok(0)
+    }
+}
+
 impl ferristrace_domain::CulpritReader for NoSpans {
     async fn culprits(
         &self,
@@ -520,6 +544,7 @@ impl<
         + SpanPages
         + PlacementReader
         + ferristrace_domain::CulpritReader
+        + ferristrace_domain::ServicePulse
         + Send
         + Sync
         + 'static,
@@ -549,6 +574,7 @@ fn state<
         + SpanPages
         + PlacementReader
         + ferristrace_domain::CulpritReader
+        + ferristrace_domain::ServicePulse
         + Send
         + Sync
         + 'static,
@@ -577,6 +603,7 @@ where
         + SpanPages
         + PlacementReader
         + ferristrace_domain::CulpritReader
+        + ferristrace_domain::ServicePulse
         + Send
         + Sync
         + 'static,
@@ -842,6 +869,18 @@ impl SpanPages for Remembering {
         _limit: u32,
     ) -> Result<SpanPage, StoreError> {
         Ok(SpanPage::default())
+    }
+}
+
+impl ferristrace_domain::ServicePulse for Remembering {
+    async fn heard(
+        &self,
+        _org: ferristrace_domain::TenantId,
+        _project: Option<ferristrace_domain::ProjectId>,
+        _service: &str,
+        _window: ferristrace_domain::Window,
+    ) -> Result<u64, ferristrace_domain::StoreError> {
+        Ok(0)
     }
 }
 

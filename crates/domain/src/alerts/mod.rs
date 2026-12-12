@@ -46,7 +46,7 @@ pub use errors::{AlertError, BadChannel, BadDesign, BadRule, DeliveryError, Prob
 pub use evaluator::{Evaluator, TICK_SECS};
 pub use ports::{
     AlertChannels, AlertDuty, AlertEvents, AlertMailer, AlertOutbox, AlertRules, AlertStates,
-    CulpritReader, SignalProbe, WebhookSender,
+    CulpritReader, ServicePulse, SignalProbe, WebhookSender,
 };
 pub use state_machine::next_state;
 pub use value_objects::{
@@ -55,5 +55,5 @@ pub use value_objects::{
     HISTORY_DAYS, Labels, LlmGroup, LlmMeasure, LlmSignal, LogSignal, MAX_ADDRESSES,
     MAX_CHANNEL_NAME_BYTES, MAX_PENDING_SECS, MAX_RULE_NAME_BYTES, MAX_WINDOW_SECS,
     MIN_WINDOW_SECS, MetricSignal, NoDataPolicy, NotificationId, RuleId, RuleName, Signal,
-    TraceMeasure, TraceSignal, WEBHOOK_SECRET_BYTES, WebhookSecret, WebhookUrl,
+    SilenceSignal, TraceMeasure, TraceSignal, WEBHOOK_SECRET_BYTES, WebhookSecret, WebhookUrl,
 };

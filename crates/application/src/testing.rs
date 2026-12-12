@@ -137,6 +137,18 @@ impl ferristrace_domain::CulpritReader for Inert {
     }
 }
 
+impl ferristrace_domain::ServicePulse for Inert {
+    async fn heard(
+        &self,
+        _org: TenantId,
+        _project: Option<ProjectId>,
+        _service: &str,
+        _window: ferristrace_domain::Window,
+    ) -> Result<u64, StoreError> {
+        Ok(0)
+    }
+}
+
 impl ferristrace_domain::PlacementReader for Inert {
     async fn placements(
         &self,

@@ -55,9 +55,9 @@ pub use alerts::{
     MAX_CULPRIT_LABELS, MAX_CULPRIT_PODS, MAX_CUSTOM_FIELDS, MAX_PINGS, Mentions, MetricSignal,
     NoDataPolicy, Notification, NotificationId, Observation, Overall, PREVIEW_POINTS, Preview,
     ProbeError, RETRY_AFTER_SECS, Rule, RuleDraft, RuleId, RuleName, RulePatch, RuleState,
-    SeriesState, Settlement, Shown, Signal, SignalProbe, TICK_SECS, Template, Tick, TraceMeasure,
-    TraceSignal, Transition, Watched, WebhookSecret, WebhookSender, WebhookUrl, colour, next_state,
-    snowflake, thumbnail,
+    SeriesState, ServicePulse, Settlement, Shown, Signal, SignalProbe, SilenceSignal, TICK_SECS,
+    Template, Tick, TraceMeasure, TraceSignal, Transition, Watched, WebhookSecret, WebhookSender,
+    WebhookUrl, colour, next_state, snowflake, thumbnail,
 };
 pub use audit::{
     Action, Actor, AuditEntry, AuditError, AuditFilter, AuditLog, AuditPage, AuditTrail, Cursor,
