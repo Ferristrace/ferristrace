@@ -400,6 +400,7 @@ pub enum Signal {
     Llm(LlmSignal),
     Silence(SilenceSignal),
     Exceptions(ExceptionSignal),
+    Quota,
 }
 
 impl Signal {
@@ -411,6 +412,7 @@ impl Signal {
             Self::Llm(_) => "llm",
             Self::Silence(_) => "silence",
             Self::Exceptions(_) => "exceptions",
+            Self::Quota => "quota",
         }
     }
 
@@ -424,7 +426,7 @@ impl Signal {
                 .cloned()
                 .into_iter()
                 .collect(),
-            Self::Llm(_) => Vec::new(),
+            Self::Llm(_) | Self::Quota => Vec::new(),
             Self::Silence(silence) => vec![silence.service.clone()],
             Self::Exceptions(exceptions) => exceptions.service.iter().cloned().collect(),
         }
@@ -434,7 +436,11 @@ impl Signal {
         match self {
             Self::Metrics(metric) => !metric.group_by.is_empty(),
             Self::Llm(llm) => llm.group_by != LlmGroup::None,
-            Self::Traces(_) | Self::Logs(_) | Self::Silence(_) | Self::Exceptions(_) => false,
+            Self::Traces(_)
+            | Self::Logs(_)
+            | Self::Silence(_)
+            | Self::Exceptions(_)
+            | Self::Quota => false,
         }
     }
 
@@ -497,7 +503,7 @@ impl Signal {
                 }
                 Ok(())
             }
-            Self::Exceptions(_) => Ok(()),
+            Self::Exceptions(_) | Self::Quota => Ok(()),
         }
     }
 }

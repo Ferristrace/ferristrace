@@ -94,7 +94,7 @@ async fn main() -> anyhow::Result<()> {
     }
     let pool = control_plane_pool(&config).await?;
     plans_ready(&config, pool.as_ref()).await?;
-    let allowances = allowances_of(&config, pool.as_ref()).await?;
+    let allowances = Allowances::new(allowances_of(&config, pool.as_ref()).await?);
     let meter = Arc::new(meter_of(&config).await?);
     if let (Some(pool), Meter::Redis(_)) = (pool.as_ref(), meter.as_ref()) {
         let usage = Arc::new(usage_of(pool, Arc::clone(&meter), billing_of(&config)));
@@ -137,6 +137,7 @@ async fn main() -> anyhow::Result<()> {
                 pool,
                 gallery,
                 Arc::clone(&meter),
+                allowances.clone(),
                 optional,
             )?)
         }
@@ -148,9 +149,9 @@ async fn main() -> anyhow::Result<()> {
     watching.extend(watch_pages(state.as_ref(), &stopped));
     watching.extend(watch_status(state.as_ref(), &stopped));
     watching.extend(watch_deploys(state.as_ref(), held.issues, &stopped));
-    let (gateway, allowances) = gateway_of(
+    let gateway = gateway_of(
         directory_of(pool.as_ref(), default_retention_days(config.spans.as_ref())),
-        allowances,
+        allowances.clone(),
         meter,
         Arc::clone(&sink),
     );
@@ -199,6 +200,7 @@ fn control_plane(
     pool: &PgPool,
     gallery: Gallery,
     meter: Arc<Meter>,
+    allowances: Allowances,
     mut optional: Optional,
 ) -> anyhow::Result<State> {
     let seal = seal_of(config)?;
@@ -225,7 +227,8 @@ fn control_plane(
             .with_pusher(pusher)
             .with_status_key(links)
             .with_agent_tokens(agents)
-            .with_prices(config.billing.map(PriceList::from)),
+            .with_prices(config.billing.map(PriceList::from))
+            .with_allowances(Some(allowances)),
     );
     Ok(AppState::new(app)
         .with_agent_policy(
@@ -444,13 +447,12 @@ fn directory_of(pool: Option<&PgPool>, default_retention_days: u64) -> Directory
 
 fn gateway_of(
     directory: Directory,
-    allowances: BTreeMap<TenantId, Allowance>,
+    allowances: Allowances,
     meter: Arc<Meter>,
     sink: Arc<Sink>,
-) -> (Ingestion<Production>, Allowances) {
-    let quota = StaticQuota::new(Arc::clone(&meter), allowances);
-    let handle = quota.allowances();
-    (Ingestion::new(directory, quota, sink, meter), handle)
+) -> Ingestion<Production> {
+    let quota = StaticQuota::sharing(Arc::clone(&meter), allowances);
+    Ingestion::new(directory, quota, sink, meter)
 }
 
 struct Opened {

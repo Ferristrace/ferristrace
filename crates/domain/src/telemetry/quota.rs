@@ -11,6 +11,18 @@ pub enum Allowance {
     Overage(DecompressedBytes),
 }
 
+impl Allowance {
+    pub fn percent_used(self, used: DecompressedBytes) -> Option<f64> {
+        match self {
+            Self::Unlimited => None,
+            Self::Capped(limit) | Self::Overage(limit) if limit.get() == 0 => Some(100.0),
+            Self::Capped(limit) | Self::Overage(limit) => {
+                Some(used.get() as f64 * 100.0 / limit.get() as f64)
+            }
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Allowances(Arc<RwLock<BTreeMap<TenantId, Allowance>>>);
 
@@ -26,7 +38,7 @@ impl Allowances {
             .expect("the allowance map lock is never poisoned") = allowances.into_iter().collect();
     }
 
-    fn get(&self, tenant: TenantId) -> Option<Allowance> {
+    pub fn of(&self, tenant: TenantId) -> Option<Allowance> {
         self.0
             .read()
             .expect("the allowance map lock is never poisoned")
@@ -49,6 +61,10 @@ impl<R> StaticQuota<R> {
         }
     }
 
+    pub fn sharing(usage: R, allowances: Allowances) -> Self {
+        Self { allowances, usage }
+    }
+
     pub fn unlimited(usage: R) -> Self {
         Self {
             allowances: Allowances::default(),
@@ -63,7 +79,7 @@ impl<R> StaticQuota<R> {
 
 impl<R: UsageReader + Send + Sync> QuotaPolicy for StaticQuota<R> {
     async fn admit(&self, tenant: TenantId, incoming: DecompressedBytes) -> Admission {
-        let Some(allowance) = self.allowances.get(tenant) else {
+        let Some(allowance) = self.allowances.of(tenant) else {
             return Admission::Within;
         };
         if allowance == Allowance::Unlimited {

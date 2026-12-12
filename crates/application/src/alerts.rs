@@ -1,6 +1,7 @@
 use core::future::Future;
 use std::collections::BTreeMap;
 
+use ferristrace_domain::telemetry::Allowances;
 use ferristrace_domain::{
     Aggregation, AlertBook, AlertError, AlertEvent, AlertStatus, Buckets, ChannelBook,
     ChannelChange, ChannelId, ChannelName, ChannelView, Chat, Clock, Counted, Courier,
@@ -9,7 +10,7 @@ use ferristrace_domain::{
     MetricQuery, MetricReader, MetricSignal, ModelPrices, NewIssues, Observation, Paging, Preview,
     PriceBook, ProbeError, ProjectId, Reader, Readers, RuleDraft, RuleId, RulePatch, ServiceFilter,
     ServicePulse, SessionToken, Signal, SignalProbe, SpanReader, Spend, TenantId, Tick,
-    TraceMeasure, TraceSignal, Watched, Whoami, Window,
+    TraceMeasure, TraceSignal, Unmetered, UsageReader, Watched, Whoami, Window,
 };
 
 use crate::registry::AlertRepos;
@@ -19,12 +20,13 @@ const NANOS_PER_MILLI: f64 = 1_000_000.0;
 const PERCENT: f64 = 100.0;
 
 #[derive(Debug)]
-pub struct SignalReaders<'a, R, L, M, I, P> {
+pub struct SignalReaders<'a, R, L, M, I, P, U = Unmetered> {
     spans: Option<&'a R>,
     logs: Option<&'a L>,
     metrics: Option<&'a M>,
     llm: Option<&'a I>,
     prices: &'a P,
+    quota: Option<(&'a Allowances, &'a U)>,
 }
 
 impl<'a, R, L, M, I, P> SignalReaders<'a, R, L, M, I, P> {
@@ -41,17 +43,36 @@ impl<'a, R, L, M, I, P> SignalReaders<'a, R, L, M, I, P> {
             metrics,
             llm,
             prices,
+            quota: None,
         }
     }
 }
 
-impl<R, L, M, I, P> SignalProbe for SignalReaders<'_, R, L, M, I, P>
+impl<'a, R, L, M, I, P, U> SignalReaders<'a, R, L, M, I, P, U> {
+    pub fn with_quota<V>(
+        self,
+        allowances: Option<&'a Allowances>,
+        usage: &'a V,
+    ) -> SignalReaders<'a, R, L, M, I, P, V> {
+        SignalReaders {
+            spans: self.spans,
+            logs: self.logs,
+            metrics: self.metrics,
+            llm: self.llm,
+            prices: self.prices,
+            quota: allowances.map(|allowances| (allowances, usage)),
+        }
+    }
+}
+
+impl<R, L, M, I, P, U> SignalProbe for SignalReaders<'_, R, L, M, I, P, U>
 where
     R: SpanReader + CulpritReader + ServicePulse + Sync,
     L: LogReader + CulpritReader + Sync,
     M: MetricReader + Sync,
     I: LlmReader + NewIssues + Sync,
     P: ModelPrices + Sync,
+    U: UsageReader + Sync,
 {
     async fn observe(
         &self,
@@ -91,6 +112,15 @@ where
                     .await?;
                 Ok(vec![unlabelled(Some(fresh.len() as f64))])
             }
+            Signal::Quota => {
+                let (allowances, usage) = self.quota.ok_or(ProbeError::Unavailable)?;
+                let Some(allowance) = allowances.of(org) else {
+                    return Ok(vec![unlabelled(None)]);
+                };
+                Ok(vec![unlabelled(
+                    allowance.percent_used(usage.used(org).await),
+                )])
+            }
         }
     }
 
@@ -118,7 +148,9 @@ where
                     .await?;
                 Culprits::of_labels(&groups_of(&fresh))
             }
-            Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) => Culprits::of_labels(labels),
+            Signal::Metrics(_) | Signal::Llm(_) | Signal::Silence(_) | Signal::Quota => {
+                Culprits::of_labels(labels)
+            }
         })
     }
 }
@@ -315,14 +347,21 @@ fn folded(aggregation: Aggregation, values: impl Iterator<Item = f64>) -> Option
     })
 }
 
+type StackReaders<'a, S, P> = SignalReaders<
+    'a,
+    <S as Stack>::SpanStore,
+    <S as Stack>::LogStore,
+    <S as Stack>::MetricStore,
+    <S as Stack>::IssueStore,
+    P,
+    <S as Stack>::Meter,
+>;
+
 impl<S: Stack> Ferristrace<S>
 where
     S::Repos: AlertRepos,
 {
-    fn signal_readers<'a, P>(
-        &'a self,
-        prices: &'a P,
-    ) -> SignalReaders<'a, S::SpanStore, S::LogStore, S::MetricStore, S::IssueStore, P> {
+    fn signal_readers<'a, P>(&'a self, prices: &'a P) -> StackReaders<'a, S, P> {
         SignalReaders::new(
             self.span_store.as_ref(),
             self.log_store.as_ref(),
@@ -330,6 +369,7 @@ where
             self.issue_store.as_ref(),
             prices,
         )
+        .with_quota(self.allowances.as_ref(), &self.meter)
     }
 
     #[transactional(sessions, memberships, api_keys, projects, alert_rules, alert_states, alert_events, alert_channels, schedules, audit, unavailable = AlertError::StoreUnreachable)]

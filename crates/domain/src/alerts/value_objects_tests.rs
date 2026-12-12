@@ -157,6 +157,20 @@ fn an_exceptions_rule_is_valid_with_and_without_a_service() {
 }
 
 #[test]
+fn a_quota_signal_is_told_by_its_kind_and_names_no_service_and_never_groups() {
+    let signal = Signal::Quota;
+
+    assert_eq!(signal.kind(), "quota");
+    assert!(signal.services().is_empty());
+    assert!(!signal.groups());
+}
+
+#[test]
+fn a_quota_rule_is_valid() {
+    assert!(Definition::new(parts(Signal::Quota, 300, 0)).is_ok());
+}
+
+#[test]
 fn a_channel_named_twice_is_kept_once() {
     let channel = ChannelId::new(Uuid::from_u128(4));
     let mut asked = parts(traces(None, None), 300, 0);
