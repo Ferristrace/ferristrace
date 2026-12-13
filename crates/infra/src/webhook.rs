@@ -11,6 +11,7 @@ use reqwest::header::CONTENT_TYPE;
 use reqwest::redirect::Policy;
 use serde_json::{Map, Value, json};
 use sha2::Sha256;
+use url::Host;
 
 pub const SIGNATURE_HEADER: &str = "X-FerrisTrace-Signature";
 pub const WEBHOOK_TIMEOUT: Duration = Duration::from_secs(10);
@@ -158,53 +159,84 @@ fn named_privately(host: &str) -> bool {
         || METADATA_HOSTS.contains(&host)
 }
 
-fn literal(host: &str) -> Option<IpAddr> {
-    host.trim_start_matches('[')
-        .trim_end_matches(']')
-        .parse()
-        .ok()
+enum Target {
+    Address(IpAddr),
+    Name(String),
+}
+
+struct Aim {
+    url: Url,
+    port: u16,
+    target: Target,
 }
 
 impl HttpWebhooks {
+    fn aim(&self, url: &WebhookUrl) -> Result<Aim, DeliveryError> {
+        let parsed = Url::parse(url.as_str())
+            .map_err(|_| DeliveryError::new("the webhook url does not parse"))?;
+        let port = parsed
+            .port_or_known_default()
+            .ok_or_else(|| DeliveryError::new("the webhook url names no port"))?;
+        let target = match parsed.host() {
+            Some(Host::Ipv4(address)) => Target::Address(address.into()),
+            Some(Host::Ipv6(address)) => Target::Address(address.into()),
+            Some(Host::Domain(name)) => Target::Name(name.to_owned()),
+            None => return Err(DeliveryError::new("the webhook url names no host")),
+        };
+        let agrees = match &target {
+            Target::Address(address) => url.host().parse::<IpAddr>().ok() == Some(*address),
+            Target::Name(name) => name.trim_end_matches('.') == url.host(),
+        };
+        if !agrees {
+            return Err(DeliveryError::new(
+                "the webhook host reads differently once parsed",
+            ));
+        }
+        let refused = match &target {
+            Target::Address(address) => self.refuses(*address),
+            Target::Name(name) => !self.settings.allow_private && named_privately(name),
+        };
+        if refused {
+            return Err(DeliveryError::new(
+                "this deployment does not send webhooks to private addresses",
+            ));
+        }
+        Ok(Aim {
+            url: parsed,
+            port,
+            target,
+        })
+    }
+
     async fn post(
         &self,
         url: &WebhookUrl,
         body: Vec<u8>,
         signed_with: Option<&WebhookSecret>,
     ) -> Result<(), DeliveryError> {
-        if !self.admits(url) {
-            return Err(DeliveryError::new(
-                "this deployment does not send webhooks to private addresses",
-            ));
-        }
-        let parsed = Url::parse(url.as_str())
-            .map_err(|_| DeliveryError::new("the webhook url does not parse"))?;
-        let host = parsed
-            .host_str()
-            .ok_or_else(|| DeliveryError::new("the webhook url names no host"))?
-            .to_owned();
-        let port = parsed
-            .port_or_known_default()
-            .ok_or_else(|| DeliveryError::new("the webhook url names no port"))?;
-        let addresses: Vec<SocketAddr> = tokio::net::lookup_host((url.host(), port))
-            .await
-            .map_err(|_| DeliveryError::new("the webhook host does not resolve"))?
-            .collect();
-        if addresses.is_empty() {
-            return Err(DeliveryError::new("the webhook host does not resolve"));
-        }
-        if addresses.iter().any(|address| self.refuses(address.ip())) {
-            return Err(DeliveryError::new(
-                "the webhook host resolves to a private address",
-            ));
-        }
-        let client = reqwest::Client::builder()
+        let Aim { url, port, target } = self.aim(url)?;
+        let mut client = reqwest::Client::builder()
             .timeout(self.settings.timeout)
-            .redirect(Policy::none())
-            .resolve_to_addrs(&host, &addresses)
+            .redirect(Policy::none());
+        if let Target::Name(name) = &target {
+            let addresses: Vec<SocketAddr> = tokio::net::lookup_host((name.as_str(), port))
+                .await
+                .map_err(|_| DeliveryError::new("the webhook host does not resolve"))?
+                .collect();
+            if addresses.is_empty() {
+                return Err(DeliveryError::new("the webhook host does not resolve"));
+            }
+            if addresses.iter().any(|address| self.refuses(address.ip())) {
+                return Err(DeliveryError::new(
+                    "the webhook host resolves to a private address",
+                ));
+            }
+            client = client.resolve_to_addrs(name, &addresses);
+        }
+        let client = client
             .build()
             .map_err(|_| DeliveryError::new("the webhook client could not be prepared"))?;
-        let mut request = client.post(parsed).header(CONTENT_TYPE, "application/json");
+        let mut request = client.post(url).header(CONTENT_TYPE, "application/json");
         if let Some(secret) = signed_with {
             request = request.header(SIGNATURE_HEADER, signature(secret, &body));
         }
@@ -227,13 +259,7 @@ impl HttpWebhooks {
 
 impl WebhookSender for HttpWebhooks {
     fn admits(&self, url: &WebhookUrl) -> bool {
-        if self.settings.allow_private {
-            return true;
-        }
-        match literal(url.host()) {
-            Some(address) => !private(address),
-            None => !named_privately(url.host()),
-        }
+        self.aim(url).is_ok()
     }
 
     async fn send(
@@ -288,7 +314,9 @@ impl WebhookSender for HttpWebhooks {
 mod tests {
     use std::net::IpAddr;
 
-    use ferristrace_domain::{WebhookSecret, WebhookSender, WebhookUrl};
+    use ferristrace_domain::{ChannelKind, Destination, WebhookSecret, WebhookSender, WebhookUrl};
+    use reqwest::Url;
+    use url::Host;
 
     use super::{HttpWebhooks, WebhookSettings, private, signature};
 
@@ -425,6 +453,75 @@ mod tests {
             assert!(open.admits(&url(target)), "{target}");
         }
         assert!(guarded.admits(&url("https://hooks.example.com/in")));
+    }
+
+    fn every_webhook_url(text: &str) -> Vec<WebhookUrl> {
+        let mut built: Vec<WebhookUrl> = WebhookUrl::try_from(text).into_iter().collect();
+        if let Ok(Destination::Webhook(url)) = Destination::parse(ChannelKind::Webhook, text) {
+            built.push(url);
+        }
+        built
+    }
+
+    fn parsed_privately(text: &str) -> bool {
+        match Url::parse(text).expect("reqwest parses it").host() {
+            Some(Host::Ipv4(address)) => private(address.into()),
+            Some(Host::Ipv6(address)) => private(address.into()),
+            Some(Host::Domain(_)) | None => false,
+        }
+    }
+
+    #[tokio::test]
+    async fn a_host_that_reqwest_reads_as_a_private_address_is_never_admitted_nor_sent_to() {
+        let guarded = HttpWebhooks::new(WebhookSettings::default());
+        let mut wrongly = Vec::new();
+
+        for target in [
+            "http://169.254.169.254\\x.example.com/",
+            "http://127.0.0.1\\@example.com/",
+            "http://10.0.0.1\\.example.com/",
+            "http://2130706433/",
+            "http://0x7f.0.0.1/",
+            "http://0177.0.0.1/",
+            "http://127.1/",
+            "http://[::ffff:127.0.0.1]/",
+        ] {
+            assert!(parsed_privately(target), "{target}");
+            for url in every_webhook_url(target) {
+                if guarded.admits(&url) {
+                    wrongly.push(format!("admitted {target}"));
+                }
+                if guarded.post(&url, Vec::new(), None).await.is_ok() {
+                    wrongly.push(format!("sent to {target}"));
+                }
+            }
+        }
+
+        assert!(wrongly.is_empty(), "{wrongly:?}");
+    }
+
+    #[tokio::test]
+    async fn an_open_deployment_still_reaches_a_local_webhook() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("a port");
+        let port = listener.local_addr().expect("an address").port();
+        let app = axum::Router::new().route("/hook", axum::routing::post(|| async { "ok" }));
+        tokio::spawn(async move {
+            axum::serve(listener, app).await.expect("serving");
+        });
+        let open = HttpWebhooks::new(WebhookSettings {
+            allow_private: true,
+            ..WebhookSettings::default()
+        });
+
+        for target in [
+            format!("http://127.0.0.1:{port}/hook"),
+            format!("http://localhost:{port}/hook"),
+        ] {
+            let sent = open.post(&url(&target), b"{}".to_vec(), None).await;
+            assert!(sent.is_ok(), "{target}: {sent:?}");
+        }
     }
 
     #[test]

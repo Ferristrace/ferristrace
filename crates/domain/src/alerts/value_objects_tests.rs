@@ -267,6 +267,49 @@ fn a_webhook_is_an_http_url_with_a_host() {
 }
 
 #[test]
+fn a_backslash_in_the_host_is_refused() {
+    let wrongly: Vec<&str> = [
+        "http://169.254.169.254\\x.example.com/",
+        "http://127.0.0.1\\@example.com/",
+        "https://example.com\\.internal/",
+    ]
+    .into_iter()
+    .filter(|url| WebhookUrl::try_from(*url).err() != Some(BadChannel::Url))
+    .collect();
+
+    assert!(wrongly.is_empty(), "accepted: {wrongly:?}");
+}
+
+#[test]
+fn a_host_takes_only_letters_digits_hyphens_and_dots() {
+    let wrongly: Vec<&str> = [
+        "http://example%2ecom/",
+        "http://exa%20mple.com/",
+        "http://exämple.com/",
+        "http://example.com_/",
+        "http://[::1/",
+        "http://[not:an:address]/",
+        "http://example.com:80x/",
+    ]
+    .into_iter()
+    .filter(|url| WebhookUrl::try_from(*url).err() != Some(BadChannel::Url))
+    .collect();
+
+    assert!(wrongly.is_empty(), "accepted: {wrongly:?}");
+}
+
+#[test]
+fn an_ordinary_webhook_url_is_still_accepted() {
+    for (url, host) in [
+        ("https://hooks.slack.com/services/a/b", "hooks.slack.com"),
+        ("http://example.com:8080/x", "example.com"),
+        ("https://[2001:db8::1]/x", "2001:db8::1"),
+    ] {
+        assert_eq!(WebhookUrl::try_from(url).expect(url).host(), host);
+    }
+}
+
+#[test]
 fn a_destination_is_parsed_by_its_kind() {
     let hook =
         Destination::parse(ChannelKind::Webhook, "https://example.com/hook").expect("a hook");

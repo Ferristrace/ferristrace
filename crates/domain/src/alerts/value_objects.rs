@@ -1,6 +1,7 @@
 use core::fmt;
 use core::fmt::Write as _;
 use std::collections::BTreeMap;
+use std::net::Ipv6Addr;
 
 use uuid::Uuid;
 use zeroize::{Zeroize, ZeroizeOnDrop};
@@ -765,19 +766,30 @@ impl TryFrom<&str> for WebhookUrl {
             .or_else(|| lowered.strip_prefix("http://"))
             .ok_or(BadChannel::Url)?;
         let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        if authority.contains('@') {
+        if authority.contains(['@', '\\']) {
             return Err(BadChannel::Url);
         }
-        let host = if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
             let (inside, after) = bracketed.split_once(']').ok_or(BadChannel::Url)?;
-            if !(after.is_empty() || after.starts_with(':')) {
+            if inside.parse::<Ipv6Addr>().is_err() {
                 return Err(BadChannel::Url);
             }
-            inside
+            let port = match after {
+                "" => "",
+                _ => after.strip_prefix(':').ok_or(BadChannel::Url)?,
+            };
+            (inside, port)
         } else {
-            authority.split(':').next().unwrap_or_default()
+            let (host, port) = authority.split_once(':').unwrap_or((authority, ""));
+            if !host
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.')
+            {
+                return Err(BadChannel::Url);
+            }
+            (host, port)
         };
-        if host.is_empty() {
+        if host.is_empty() || !port.bytes().all(|byte| byte.is_ascii_digit()) {
             return Err(BadChannel::Url);
         }
         Ok(Self {
