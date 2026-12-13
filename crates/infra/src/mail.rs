@@ -170,7 +170,7 @@ pub fn page_text(dispatch: &PageDispatch, source: &str, ack: Option<&str>) -> St
         Some(ack) => {
             let _ = write!(
                 text,
-                "\nAcknowledge it, which stops the escalation:\n{ack}\n"
+                "\nTo acknowledge it and stop the escalation, open this link and confirm:\n{ack}\n"
             );
         }
         None => text.push_str("\nAcknowledge it in the app to stop the escalation.\n"),
@@ -187,7 +187,7 @@ impl SmtpMailer {
     }
 
     pub fn ack_link(&self, token: &str) -> String {
-        format!("{}/api/pages/ack?token={token}", self.base_url)
+        format!("{}/ack?token={token}", self.base_url)
     }
 
     fn compose_page(&self, to: &Email, dispatch: &PageDispatch) -> Result<Message, MailError> {
@@ -593,9 +593,10 @@ mod tests {
             "{text}"
         );
         assert!(
-            text.contains("https://app.example.com/api/pages/ack?token=v1.abc.def"),
+            text.contains("https://app.example.com/ack?token=v1.abc.def"),
             "{text}"
         );
+        assert!(text.contains("open this link and confirm"), "{text}");
         assert!(text.contains("escalated to you (step 1)"), "{text}");
     }
 

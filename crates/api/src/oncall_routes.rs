@@ -47,7 +47,7 @@ where
         .route("/api/orgs/{org}/pages/{id}/ack", post(acknowledge::<S>))
         .route(
             "/api/pages/ack",
-            get(acknowledge_link::<S>).post(acknowledge_pushed::<S>),
+            get(acknowledge_link).post(acknowledge_pushed::<S>),
         )
         .with_state(state)
 }
@@ -648,16 +648,19 @@ where
     Ok(Json(PageBody::from(&acknowledged)))
 }
 
-async fn acknowledge_link<S: Stack>(
-    State(state): State<AppState<S>>,
-    Query(link): Query<AckLink>,
-) -> Result<Redirect, OncallRefused>
-where
-    S::Repos: OncallRepos,
-{
-    let page = state.app.acknowledge_page_link(link.token.trim()).await?;
-    tracing::info!(page = %page.id, "a page was acknowledged by link");
-    Ok(Redirect::to(&landing(&page)))
+async fn acknowledge_link(Query(link): Query<AckLink>) -> Redirect {
+    Redirect::to(&format!("/ack?token={}", encoded(link.token.trim())))
+}
+
+fn encoded(text: &str) -> String {
+    text.bytes()
+        .map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                char::from(byte).to_string()
+            }
+            other => format!("%{other:02X}"),
+        })
+        .collect()
 }
 
 async fn acknowledge_pushed<S: Stack>(
@@ -670,13 +673,6 @@ where
     let page = state.app.acknowledge_page_link(link.token.trim()).await?;
     tracing::info!(page = %page.id, "a page was acknowledged from its notification");
     Ok(StatusCode::NO_CONTENT)
-}
-
-fn landing(page: &Page) -> String {
-    match page.source {
-        PageSource::Alert { rule, .. } => format!("/alerts?rule={rule}"),
-        PageSource::Incident(incident) => format!("/incidents/{incident}"),
-    }
 }
 
 #[derive(Debug, thiserror::Error)]

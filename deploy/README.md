@@ -601,11 +601,15 @@ Postgres advisory lock and claiming the slot in `alert_duties`, escalates the
 due pages and drains `page_outbox` with the alert retry schedule.
 
 A page is acknowledged in the app (`POST /api/orgs/{org}/pages/{id}/ack`, by
-its target or an administrator) or through the link in its email
-(`GET /api/pages/ack?token=…`, no session needed, valid 24 hours, `403` when
-altered, `410` once expired). The link is signed with HMAC-SHA256 under a key
-derived from `secrets.at_rest_key`; without that key, emails carry no link and
-pages are acknowledged in the app. Links point at the mail `base_url`.
+its target or an administrator) or through the link in its email. The link
+opens `/ack?token=…`, a page with an "Acknowledge the page" button; only the
+click acknowledges, with `POST /api/pages/ack` and `{"token": "…"}` (no
+session needed, valid 24 hours, `403` when altered, `410` once expired). A
+mail gateway or a preview that opens the link acknowledges nothing. The older
+`GET /api/pages/ack?token=…` acknowledges nothing either: it redirects to
+`/ack?token=…`. The token is signed with HMAC-SHA256 under a key derived from
+`secrets.at_rest_key`; without that key, emails carry no link and pages are
+acknowledged in the app. Links point at the mail `base_url`.
 Acknowledging a page of an incident appends an entry to its timeline. Writes
 are audited as `schedule.created`, `schedule.updated`, `schedule.deleted`,
 `override.created`, `override.deleted`, `page.acknowledged`, and

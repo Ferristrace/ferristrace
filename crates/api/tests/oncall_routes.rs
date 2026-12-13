@@ -927,24 +927,34 @@ async fn a_posted_token_that_is_forged_expired_or_missing_acknowledges_nothing()
 }
 
 #[tokio::test]
-async fn a_signed_link_acknowledges_without_a_session_and_lands_on_the_incident() {
+async fn opening_the_mail_link_only_leads_to_the_confirmation_page_and_the_post_acknowledges() {
     let harness = Harness::new();
     let (incident, page) = harness.page(0).await;
+    let signed = token(&page, &ack_key(), NOW + 86_400);
     let uri = link(&page, &ack_key(), NOW + 86_400);
 
     let (status, landed) = harness.served(OrgRole::Member, anonymous(&uri)).await;
     let (twice, again) = harness.served(OrgRole::Member, anonymous(&uri)).await;
 
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(
-        landed,
-        json!({"location": format!("/incidents/{incident}")})
-    );
-    assert_eq!(twice, StatusCode::SEE_OTHER, "a second click is harmless");
+    assert_eq!(landed, json!({"location": format!("/ack?token={signed}")}));
+    assert_eq!(twice, StatusCode::SEE_OTHER);
     assert_eq!(again, landed);
+    let held = &harness.0.oncall.pages()[0];
+    assert_eq!(held.state.as_str(), "triggered");
+    assert_eq!(held.acknowledged_ms, None);
+    assert!(harness.0.notebook.entries().is_empty());
+    assert!(harness.0.incidents.timeline().is_empty());
+
+    let (confirmed, _) = harness
+        .served(OrgRole::Member, pushed(&json!({"token": signed})))
+        .await;
+
+    assert_eq!(confirmed, StatusCode::NO_CONTENT);
     let held = &harness.0.oncall.pages()[0];
     assert_eq!(held.state.as_str(), "acknowledged");
     assert_eq!(held.acknowledged_by, Some(account(ME)));
+    assert!(held.acknowledged_ms.is_some());
     let logged = harness.0.notebook.entries();
     assert_eq!(logged.len(), 1);
     assert_eq!(logged[0].detail.get("via"), Some(Some("link")));
@@ -954,65 +964,43 @@ async fn a_signed_link_acknowledges_without_a_session_and_lands_on_the_incident(
 }
 
 #[tokio::test]
-async fn a_tampered_forged_or_expired_link_acknowledges_nothing() {
+async fn a_mail_link_passes_its_token_on_unchecked_and_acknowledges_nothing() {
     let harness = Harness::new();
     let (_, page) = harness.page(0).await;
-    let valid = link(&page, &ack_key(), NOW + 86_400);
+    let valid = token(&page, &ack_key(), NOW + 86_400);
     let tampered = valid.replace(
         &page.id.as_uuid().simple().to_string(),
         &Uuid::from_u128(77).simple().to_string(),
     );
-    let forged = link(&page, &AckKey::derive(&[9_u8; 32]), NOW + 86_400);
-    let expired = link(&page, &ack_key(), NOW + 60);
+    let forged = token(&page, &AckKey::derive(&[9_u8; 32]), NOW + 86_400);
+    let expired = token(&page, &ack_key(), NOW + 60);
 
-    let (changed, _) = harness.served(OrgRole::Member, anonymous(&tampered)).await;
-    let (foreign, _) = harness.served(OrgRole::Member, anonymous(&forged)).await;
-    let (late, _) = harness.served(OrgRole::Member, anonymous(&expired)).await;
-    let (garbage, _) = harness
-        .served(OrgRole::Member, anonymous("/api/pages/ack?token=nonsense"))
-        .await;
-    let (missing, _) = harness
-        .served(OrgRole::Member, anonymous("/api/pages/ack"))
-        .await;
+    for (uri, location) in [
+        (
+            format!("/api/pages/ack?token={tampered}"),
+            format!("/ack?token={tampered}"),
+        ),
+        (
+            format!("/api/pages/ack?token={forged}"),
+            format!("/ack?token={forged}"),
+        ),
+        (
+            format!("/api/pages/ack?token={expired}"),
+            format!("/ack?token={expired}"),
+        ),
+        (
+            "/api/pages/ack?token=%3Cb%3E%20x%26y%2F%2Fz".to_owned(),
+            "/ack?token=%3Cb%3E%20x%26y%2F%2Fz".to_owned(),
+        ),
+        ("/api/pages/ack".to_owned(), "/ack?token=".to_owned()),
+    ] {
+        let (status, landed) = harness.served(OrgRole::Member, anonymous(&uri)).await;
 
-    assert_eq!(changed, StatusCode::FORBIDDEN);
-    assert_eq!(foreign, StatusCode::FORBIDDEN);
-    assert_eq!(late, StatusCode::GONE);
-    assert_eq!(garbage, StatusCode::FORBIDDEN);
-    assert_eq!(missing, StatusCode::FORBIDDEN);
+        assert_eq!(status, StatusCode::SEE_OTHER, "{uri}");
+        assert_eq!(landed, json!({ "location": location }), "{uri}");
+    }
     assert_eq!(harness.0.oncall.pages()[0].state.as_str(), "triggered");
     assert!(harness.0.notebook.entries().is_empty());
-}
-
-#[tokio::test]
-async fn an_alert_page_link_lands_on_the_alert() {
-    let harness = Harness::new();
-    let rule = ferristrace_domain::RuleId::fresh();
-    let page = Paging::new(harness.0.oncall.clone(), harness.0.oncall.clone())
-        .raise(
-            org(MINE),
-            weekly().id,
-            PageSource::Alert {
-                rule,
-                event: ferristrace_domain::EventId::fresh(),
-            },
-            "Checkout errors",
-            (NOW + 60) * 1_000,
-        )
-        .await
-        .expect("asked")
-        .expect("raised");
-
-    let (status, landed) = harness
-        .served(
-            OrgRole::Member,
-            anonymous(&link(&page, &ack_key(), NOW + 86_400)),
-        )
-        .await;
-
-    assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(landed, json!({"location": format!("/alerts?rule={rule}")}));
-    assert!(harness.0.incidents.timeline().is_empty());
 }
 
 #[derive(Clone, Default)]
