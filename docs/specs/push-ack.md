@@ -23,6 +23,8 @@ Decisions
       Tap to open." which stays until tapped. A tap opens the page as before.
   D6  The audit entry says `via: link`, as for the mail: same token, same
       path in the domain.
+  D7  The mail link opens `/ack?token=...`, a page whose button posts the
+      token to this same route. A GET never acknowledges (ADR 0044).
 
 Invariants
   - The push and the mail carry a token that opens to their recipient.  [test: domain]

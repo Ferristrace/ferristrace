@@ -4,6 +4,7 @@ import { accountQuery } from '@/auth/api'
 import { isUnauthorized } from '@/auth/client'
 import { reauthenticate } from '@/auth/oidc'
 import { AppShell } from '@/components/layout/AppShell'
+import { AckPage } from '@/pages/ack/AckPage'
 import { Ai } from '@/pages/Ai'
 import { Alerts } from '@/pages/Alerts'
 import { OnCallPage } from '@/pages/oncall/OnCallPage'
@@ -89,6 +90,8 @@ const orgPublicStatusRoute = createRoute({
   validateSearch: (search: Record<string, unknown>): { notice?: string } => ({ notice: typeof search.notice === 'string' ? search.notice : undefined }),
 })
 
+const ackRoute = createRoute({ getParentRoute: () => rootRoute, path: '/ack', component: AckPage, staticData: real })
+
 const publicPostmortemRoute = createRoute({ getParentRoute: () => rootRoute, path: '/status/$slug/postmortems/$incident', component: PublicPostmortem, staticData: real })
 
 const orgPublicPostmortemRoute = createRoute({ getParentRoute: () => rootRoute, path: '/status/$org/$slug/postmortems/$incident', component: PublicPostmortem, staticData: real })
@@ -165,6 +168,7 @@ const settingsChildren = [
 
 const routeTree = rootRoute.addChildren([
   welcomeRoute,
+  ackRoute,
   publicStatusRoute,
   orgPublicStatusRoute,
   publicPostmortemRoute,
