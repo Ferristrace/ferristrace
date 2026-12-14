@@ -22,7 +22,7 @@ ferristrace-env-file.workspace = true
 figment.workspace = true
 jiff.workspace = true
 jsonwebtoken.workspace = true
-opentelemetry-proto.workspace = true
+opentelemetry-proto = { workspace = true, features = ["gen-tonic-messages", "logs"] }
 prost.workspace = true
 reqwest = { workspace = true, features = ["stream"] }
 serde.workspace = true
