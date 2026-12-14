@@ -84,6 +84,7 @@ jobs:
           shared-key: rust-clippy
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - run: cargo clippy -p ferristrace-mcp-gateway --features policies --test policies --locked -- -D warnings
 
   # Reads the dependency graph only, so it compiles nothing.
   layers:
@@ -194,6 +195,8 @@ jobs:
           exit 1
       - name: unit, integration and adapter tests
         run: cargo test --workspace --locked
+      - name: the Cedar policies against their schema
+        run: cargo test -p ferristrace-mcp-gateway --features policies --test policies --locked
       - name: doc tests
         run: cargo test --doc --workspace --locked
       - name: small versus large batches
