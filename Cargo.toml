@@ -116,6 +116,12 @@ duration_suboptimal_units = "allow"
 unused_async_trait_impl = "allow"
 assert_is_empty = "allow"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = "thin"
 codegen-units = 1
