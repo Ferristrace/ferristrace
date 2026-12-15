@@ -25,7 +25,7 @@ ferristrace-api.workspace = true
 ferristrace-application = { workspace = true, features = ["testing"] }
 ferristrace-domain = { workspace = true, features = ["testing"] }
 ferristrace-otlp.workspace = true
-opentelemetry-proto.workspace = true
+opentelemetry-proto = { workspace = true, features = ["gen-tonic-messages", "trace", "logs", "metrics"] }
 serde_json.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true, features = ["util"] }

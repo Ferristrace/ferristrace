@@ -8,7 +8,7 @@ publish = false
 [dependencies]
 ferristrace-domain.workspace = true
 hex.workspace = true
-opentelemetry-proto.workspace = true
+opentelemetry-proto = { workspace = true, features = ["gen-tonic-messages", "trace", "logs", "metrics", "with-serde"] }
 prost.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
