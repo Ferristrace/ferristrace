@@ -4,7 +4,7 @@
 # The three binaries come out of one Rust build, so building every target
 # compiles the workspace once.
 
-FROM rust:1.100.0-trixie@sha256:e19840879045c951c905d0eaa9887f3439c62000e429963371b376bac8d38c31 AS chef
+FROM rust:1.100.1-trixie@sha256:df62ac7989cb1de3fe91497ed50fdb5148534baafcb75bdabef0a5f7b965f7a2 AS chef
 
 WORKDIR /usr/local/src/ferristrace
 
