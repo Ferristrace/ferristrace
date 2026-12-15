@@ -2,6 +2,7 @@ import { useRouter } from '@tanstack/react-router'
 import { currentTab, sectionOf } from './nav'
 import { useNavCounts } from './useNavCounts'
 import { NavLink, useLocation } from '@/lib/router'
+import { useRailOpen } from '@/lib/rail'
 import { cn } from '@/lib/utils'
 
 const countLabel = (to: string, count: number) => `${count} ${to === '/issues' ? 'new issues' : to === '/alerts' ? 'alerts firing' : 'open incidents'}`
@@ -14,12 +15,13 @@ export function SectionTabs() {
 function Tabs() {
   const { pathname } = useLocation()
   const counts = useNavCounts()
+  const railOpen = useRailOpen()
   const section = sectionOf(pathname)
   if (!section || section.tabs.length < 2) return null
   const current = currentTab(section.tabs, pathname)
   if (!current || current.to !== pathname) return null
   return (
-    <nav aria-label={section.label} className="scrollbar-none -mx-[max(16px,env(safe-area-inset-left))] flex shrink-0 gap-5 overflow-x-auto border-b px-[max(16px,env(safe-area-inset-left))] md:-mx-5 md:px-5">
+    <nav aria-label={section.label} className={cn('scrollbar-none -mx-[max(16px,env(safe-area-inset-left))] flex shrink-0 gap-5 overflow-x-auto border-b px-[max(16px,env(safe-area-inset-left))] md:-mx-5 md:px-5', railOpen && 'md:hidden')}>
       {section.tabs.map((t) => {
         const count = t.badge ? counts[t.to] : 0
         return (
