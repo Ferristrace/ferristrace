@@ -152,7 +152,10 @@ export function useTraceLogs(trace: string | undefined, startedAtMs: number, dur
 }
 
 function explored(items: Node[], rangeMs: number, zoom: ReturnType<typeof useZoom>, project: string | undefined, placement: Placement): Record<string, unknown> {
-  const bounds = boundsOf(rangeMs, zoom)
+  return searchBody(items, boundsOf(rangeMs, zoom), project, placement)
+}
+
+export function searchBody(items: Node[], bounds: { from: number; to: number }, project: string | undefined, placement: Placement): Record<string, unknown> {
   const body: Record<string, unknown> = { from: bounds.from, to: bounds.to }
   if (project) body.project = project
   const query = bodyOf(items)
@@ -169,11 +172,9 @@ export function useLogExplorer(items: Node[], rangeMs: number, limit: number, li
   const { project } = useScope()
   const zoom = useZoom()
   const found = useInfiniteQuery({
-    queryKey: ['logs-explorer', active?.org, project, rangeMs, items, limit, live, placement, zoomKey(zoom)],
-    enabled: Boolean(active),
+    queryKey: ['logs-explorer', active?.org, project, rangeMs, items, limit, placement, zoomKey(zoom)],
+    enabled: Boolean(active) && !live,
     staleTime: FRESH_MS,
-    refetchInterval: live ? LIVE_MS : false,
-    refetchIntervalInBackground: false,
     initialPageParam: null as string | null,
     getNextPageParam: (last: LogPage) => last.next,
     queryFn: async ({ pageParam }) => {
