@@ -1,5 +1,5 @@
 import { useNavigate as useRouterNavigate } from '@tanstack/react-router'
-import { Boxes, Braces, ChevronRight, Copy, ListFilter, Radio, Waypoints } from 'lucide-react'
+import { Boxes, Braces, ChevronRight, Copy, ListFilter, Pause, Play, Radio, Waypoints } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParam } from '@/lib/router'
 import { toast } from 'sonner'
@@ -18,6 +18,7 @@ import { QueryBar } from '@/components/ft/QueryBar'
 import { ViewsPanel, ViewsToggle, useViewsState } from '@/components/ft/Views'
 import { legacyText, legacyZoom, msOf, useLogExplorer, type LogRecord } from '@/data/logs'
 import { isPlaced, NOWHERE, usePlacement, type Placement } from '@/data/placement'
+import { keyOf, TAIL_MS, useLogTail } from '@/data/tail'
 import type { Definition } from '@/data/views'
 import { ApiError, because } from '@/auth/client'
 import { useZoom } from '@/lib/bounds'
@@ -29,8 +30,6 @@ import { cn } from '@/lib/utils'
 import { useWindow } from '@/lib/window'
 
 const pad = (n: number, width = 2) => String(n).padStart(width, '0')
-
-const idOf = (record: LogRecord) => `${record.time_ns}:${record.observed_ns}:${record.span_id ?? ''}:${record.body}`
 
 function clock(ns: number, withDate: boolean): string {
   const ms = msOf(ns)
@@ -155,6 +154,7 @@ function LogsPage() {
     setCursor(-1)
   }
   const zoomTo = (from: number, to: number | undefined) => {
+    if (to !== undefined) setLive(false)
     void goTo({
       to: '.' as never,
       search: ((search: Record<string, unknown>) => ({ ...search, from: to === undefined ? undefined : Math.round(from), to: to === undefined ? undefined : Math.round(to) })) as never,
@@ -173,11 +173,27 @@ function LogsPage() {
     if (at > 0) setItems([...items, { field: { attr: pair.slice(0, at) }, op: 'eq', value: pair.slice(at + 1) }])
   }
 
-  const { records, loading, pending, failed, more, older, loadingOlder } = useLogExplorer(items, windowMs, FIRST_PAGE, live, placement)
+  const explorer = useLogExplorer(items, windowMs, FIRST_PAGE, live, placement)
+  const tail = useLogTail(items, windowMs, placement, live)
+  const { more, older, loadingOlder } = explorer
+  const records = live ? tail.rows : explorer.records
+  const loading = live ? false : explorer.loading
+  const pending = live ? tail.pending : explorer.pending
+  const failed = live ? tail.failed : explorer.failed
+  const follow = (on: boolean) => {
+    setLive(on)
+    if (on && zoom) zoomTo(0, undefined)
+  }
+  const expand = (id: string, at: number) => {
+    const opening = open !== id
+    setOpen(opening ? id : null)
+    setCursor(at)
+    if (opening && live) tail.pause()
+  }
   const ids = useMemo(() => {
     const seen = new Map<string, number>()
     return records.map((record) => {
-      const base = idOf(record)
+      const base = keyOf(record)
       const nth = seen.get(base) ?? 0
       seen.set(base, nth + 1)
       return nth === 0 ? base : `${base}#${nth}`
@@ -189,19 +205,19 @@ function LogsPage() {
       const el = e.target as HTMLElement
       if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable) return
       if (e.metaKey || e.ctrlKey || e.altKey || ids.length === 0) return
-      if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); setCursor((c) => Math.min(ids.length - 1, c + 1)); return }
-      if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); setCursor((c) => Math.max(0, c - 1)); return }
+      if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); if (live) tail.pause(); setCursor((c) => Math.min(ids.length - 1, c + 1)); return }
+      if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); if (live) tail.pause(); setCursor((c) => Math.max(0, c - 1)); return }
       if (e.key === 'Escape') { setOpen(null); return }
+      if (e.key === 'p' && live) { e.preventDefault(); if (tail.paused) tail.resume(); else tail.pause(); return }
       if (e.key !== 'Enter' && e.key !== ' ') return
       if (el.closest('button, a')) return
       e.preventDefault()
       const at = Math.min(Math.max(cursor, 0), ids.length - 1)
-      setCursor(at)
-      setOpen((was) => (was === ids[at] ? null : ids[at]))
+      expand(ids[at], at)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [ids, cursor])
+  })
 
   useEffect(() => {
     if (cursor < 0) return
@@ -228,14 +244,19 @@ function LogsPage() {
 
   return (
     <>
-      <PageHeader title="Logs" meta={`Newest first · ${range}${live ? ' · live' : ''}`}>
-        <span className="hidden items-center gap-1 text-caption text-muted-foreground lg:inline-flex"><Kbd>J</Kbd><Kbd>K</Kbd>move<Kbd>↵</Kbd>expand</span>
+      <PageHeader title="Logs" meta={`Newest first · ${range}${live ? (tail.paused ? ' · live, paused' : ' · live') : ''}`}>
+        <span className="hidden items-center gap-1 text-caption text-muted-foreground lg:inline-flex"><Kbd>J</Kbd><Kbd>K</Kbd>move<Kbd>↵</Kbd>expand{live ? <><Kbd>P</Kbd>pause</> : null}</span>
         <ViewsToggle state={viewsState} on={panel === 'views'} onToggle={() => { setPanel((was) => (was === 'views' ? 'facets' : 'views')); setMobileOpen(true) }} />
         <Button size="sm" variant="outline" className="md:hidden" aria-expanded={mobileOpen} onClick={() => setMobileOpen((was) => !was)}>
           <ListFilter />Filters{items.length > 0 ? <span className="rounded-full bg-primary px-1.5 font-mono text-[11px] text-primary-foreground">{items.length}</span> : null}
         </Button>
         <AttachToIncident attachment={attachment} />
-        <Switch checked={live} onCheckedChange={setLive} label={<span className="inline-flex items-center gap-1.5"><Radio className="size-3.5" aria-hidden />Live</span>} />
+        {live ? (
+          tail.paused
+            ? <Button size="sm" variant="outline" onClick={tail.resume}><Play aria-hidden />Resume</Button>
+            : <Button size="sm" variant="outline" onClick={tail.pause}><Pause aria-hidden />Pause</Button>
+        ) : null}
+        <Switch checked={live} onCheckedChange={follow} label={<span className="inline-flex items-center gap-1.5"><Radio className="size-3.5" aria-hidden />Live</span>} />
       </PageHeader>
       {viewsState.dialog}
       <div className="grid gap-4 md:grid-cols-[248px_minmax(0,1fr)]">
@@ -268,6 +289,13 @@ function LogsPage() {
             </div>
           ) : null}
           {!unconfigured && !invalid ? <LogHistogram items={items} rangeMs={windowMs} onZoom={(from, to) => zoomTo(from, to)} placement={placement} live={live} /> : null}
+          {live && tail.paused ? (
+            <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border bg-panel-head px-3 py-2 text-caption">
+              <span>Live is paused. {tail.waiting === 0 ? 'No new lines yet.' : `${tail.waiting.toLocaleString('en-US')} new line${tail.waiting === 1 ? '' : 's'} since you paused.`}</span>
+              <Button size="sm" onClick={tail.resume}><Play aria-hidden />Resume</Button>
+            </div>
+          ) : null}
+          {live && tail.skipped ? <p role="status" className="m-0 text-caption text-muted-foreground">Lines arrived faster than live mode can show, so some were skipped. Narrow the filters to see every line.</p> : null}
           {unconfigured ? (
             <EmptyState title="Logs are not configured">This deployment has no span store, so there are no logs to read. Configure one to see log records here.</EmptyState>
           ) : invalid ? (
@@ -279,7 +307,7 @@ function LogsPage() {
               {pending || loading ? 'Asking the log store.' : sifting ? 'Try fewer filters, a shorter search, or a wider window.' : 'Nothing arrived in the window you are looking at. Try a wider one.'}
             </EmptyState>
           ) : (
-            <ResultsCard title={`${records.length.toLocaleString('en-US')} log${records.length === 1 ? '' : 's'}`} note={`Newest first · Live tail ${live ? 'on' : 'off'}`}>
+            <ResultsCard title={`${records.length.toLocaleString('en-US')} log${records.length === 1 ? '' : 's'}`} note={`Newest first · Live tail ${live ? (tail.paused ? 'paused' : 'on') : 'off'}`}>
               <div aria-hidden className="grid h-9 grid-cols-[16px_128px_70px_140px_minmax(0,1fr)] items-center gap-3 border-b bg-panel-head px-3 text-caption font-semibold max-md:grid-cols-[16px_70px_minmax(0,1fr)]">
                 <span />
                 <span className="max-md:hidden">Timestamp</span>
@@ -290,11 +318,11 @@ function LogsPage() {
               <div role="list" aria-label="Log records" ref={list}>
                 {records.map((record, i) => {
                   const id = ids[i]
-                  return <Row key={id} record={record} index={i} dated={dated} open={open === id} focused={i === cursor} onToggle={() => { setOpen(open === id ? null : id); setCursor(i) }} onPlace={placeHere} onAttr={pickAttr} />
+                  return <Row key={id} record={record} index={i} dated={dated} open={open === id} focused={i === cursor} onToggle={() => expand(id, i)} onPlace={placeHere} onAttr={pickAttr} />
                 })}
               </div>
               <div className="flex flex-wrap items-center gap-3 px-3 py-3">
-                <span className={cn('text-caption', loading ? 'text-sev-info-fg' : 'text-muted-foreground')}>{records.length} record{records.length === 1 ? '' : 's'} loaded{live ? ', refreshing every 5 s' : ''}.</span>
+                <span className={cn('text-caption', loading ? 'text-sev-info-fg' : 'text-muted-foreground')}>{records.length} record{records.length === 1 ? '' : 's'} loaded{live ? (tail.paused ? ', new lines held until you resume' : `, new lines every ${TAIL_MS / 1000} s`) : ''}.</span>
                 {more ? <Button size="sm" onClick={older} disabled={loadingOlder}>{loadingOlder ? 'Loading…' : 'Load older'}</Button> : null}
               </div>
             </ResultsCard>
