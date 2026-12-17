@@ -4,6 +4,20 @@ All notable changes to FerrisTrace. Generated from the conventional commits betw
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-17
+
+### Added
+
+- **web**: Follow logs live with pause and resume (#479)
+- **web**: Compare a slow trace with a normal one (#480)
+- **logs**: Group log lines into patterns (#481)
+
+### Fixed
+
+- **alerts**: Refuse a webhook url whose host two parsers read differently (#471)
+- **oncall**: Acknowledge a page from its email only after a click (#472)
+- **web**: Hide the section tabs while the sidebar lists the section's pages (#477)
+
 ## [0.2.0] - 2026-12-12
 
 ### Added
