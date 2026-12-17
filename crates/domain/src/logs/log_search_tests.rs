@@ -2,6 +2,7 @@ use std::sync::Mutex;
 use uuid::Uuid;
 
 use super::log_search::LogSearch;
+use super::patterns::{LogPattern, PatternLimit};
 use super::ports::LogReader;
 use super::value_objects::{Buckets, LogBucket, LogPage, LogQuery};
 use crate::access::key_ring_tests::Ring;
@@ -66,6 +67,7 @@ struct Asked {
     tenants: Mutex<Vec<TenantId>>,
     projects: Mutex<Vec<Option<ProjectId>>>,
     placements: Mutex<Vec<Placement>>,
+    baselines: Mutex<Vec<Option<Window>>>,
 }
 
 impl Asked {
@@ -75,6 +77,10 @@ impl Asked {
 
     fn projects(&self) -> Vec<Option<ProjectId>> {
         self.projects.lock().expect("the lock").clone()
+    }
+
+    fn baselines(&self) -> Vec<Option<Window>> {
+        self.baselines.lock().expect("the lock").clone()
     }
 
     fn note(&self, org: TenantId, query: &LogQuery) {
@@ -101,6 +107,18 @@ impl LogReader for &Asked {
     ) -> Result<Vec<LogBucket>, StoreError> {
         self.note(org, query);
         Ok(buckets.laid_over(query.window))
+    }
+
+    async fn patterns(
+        &self,
+        org: TenantId,
+        query: &LogQuery,
+        baseline: Option<Window>,
+        _limit: PatternLimit,
+    ) -> Result<Vec<LogPattern>, StoreError> {
+        self.note(org, query);
+        self.baselines.lock().expect("the lock").push(baseline);
+        Ok(Vec::new())
     }
 }
 
@@ -317,4 +335,45 @@ async fn a_placement_reaches_the_store_when_a_key_narrows_the_project() {
     );
     assert_eq!(asked.projects(), vec![Some(a_project(OURS)); 2]);
     assert!(LogQuery::over(query.window).placement.is_empty());
+}
+
+fn a_window(from: u64, to: u64) -> Window {
+    Window::new(from, to).expect("a window")
+}
+
+#[tokio::test]
+async fn patterns_are_read_against_the_period_just_before_within_the_readers_project() {
+    let keys = Ring::default();
+    let secret = keys.holding(an_org(MINE), Some(a_project(OURS)), reading());
+    let asked = Asked::default();
+
+    searching(&keys, &asked)
+        .patterns(
+            &Reader::Key(secret),
+            an_org(MINE),
+            &LogQuery::over(a_window(3000, 4000)),
+            PatternLimit::default(),
+        )
+        .await
+        .expect("a read key groups the logs of its project");
+
+    assert_eq!(asked.projects(), vec![Some(a_project(OURS))]);
+    assert_eq!(asked.baselines(), vec![Some(a_window(2000, 3000))]);
+}
+
+#[tokio::test]
+async fn the_patterns_of_an_organisation_this_session_does_not_belong_to_are_refused() {
+    let asked = Asked::default();
+
+    let refused = searching(&NO_KEYS, &asked)
+        .patterns(
+            &session(),
+            an_org(THEIRS),
+            &a_query(),
+            PatternLimit::default(),
+        )
+        .await;
+
+    assert_eq!(refused, Err(ExploreError::NotYours));
+    assert!(asked.tenants().is_empty());
 }

@@ -2,9 +2,10 @@ use clickhouse::query::Query;
 use clickhouse::{Client, Row};
 use ferristrace_domain::{
     AttributeFilter, AttributeKey, Buckets, CulpritPod, CulpritReader, Culprits, FACET_VALUES,
-    FacetFilter, FacetValues, Facets, Labels, LogBucket, LogCursor, LogPage, LogQuery, LogReader,
-    LogRecord, MAX_ATTRIBUTES, MAX_CULPRIT_FACETS, MAX_CULPRIT_PODS, MAX_VALUES, ProjectId,
-    SeenAttribute, SeenValue, Severity, Signal, SpanId, StoreError, TenantId, TraceId, Window,
+    FacetFilter, FacetValues, Facets, Labels, LogBucket, LogCursor, LogPage, LogPattern, LogQuery,
+    LogReader, LogRecord, MAX_ATTRIBUTES, MAX_CULPRIT_FACETS, MAX_CULPRIT_PODS, MAX_VALUES,
+    PatternLimit, ProjectId, SeenAttribute, SeenValue, Severity, Signal, SpanId, StoreError,
+    TenantId, TraceId, Window,
 };
 use serde::Deserialize;
 use uuid::Uuid;
@@ -41,6 +42,33 @@ const COUNTS: &str = "SELECT \
    FROM logs \
    WHERE {filters} \
    GROUP BY slot, level";
+
+const PATTERNS: &str = "SELECT \
+     template, \
+     countIf(inside) AS hits, \
+     countIf(NOT inside) AS earlier, \
+     toUnixTimestamp64Nano(minIf(time, inside)) AS first_ns, \
+     toUnixTimestamp64Nano(maxIf(time, inside)) AS last_ns, \
+     toString(maxIf(severity, inside)) AS level, \
+     argMaxIf(body, time, inside) AS sample \
+   FROM ( \
+     SELECT time, severity, body, \
+       time >= fromUnixTimestamp64Nano(?) AS inside, \
+       replaceRegexpAll(replaceRegexpAll(replaceRegexpAll(replaceRegexpAll( \
+         substring(body, 1, ?), ?, '<uuid>'), ?, '<ip>'), ?, '<hex>'), ?, '<n>') AS template \
+     FROM logs \
+     WHERE {filters} \
+   ) \
+   GROUP BY template \
+   HAVING hits > 0 \
+   ORDER BY hits DESC, template \
+   LIMIT ?";
+
+const TEMPLATE_PREFIX: u64 = 500;
+const UUID: &str = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}";
+const IP: &str = r"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b";
+const HEX: &str = r"\b(0x)?[0-9a-fA-F]{16,}\b";
+const NUMBER: &str = r"\b\d+(\.\d+)?";
 
 const CULPRIT_PODS: &str = "SELECT k8s_pod AS value, \
      argMaxIf(k8s_node, time, k8s_node != '') AS node, \
@@ -110,6 +138,17 @@ struct RecordRow {
     trace_hex: String,
     span_hex: String,
     tiebreak: u64,
+}
+
+#[derive(Debug, Row, Deserialize)]
+struct PatternRow {
+    template: String,
+    hits: u64,
+    earlier: u64,
+    first_ns: i64,
+    last_ns: i64,
+    level: String,
+    sample: String,
 }
 
 #[derive(Debug, Row, Deserialize)]
@@ -366,6 +405,51 @@ impl LogReader for ClickhouseLogReader {
             bucket.add(read_severity(&row.level), row.hits);
         }
         Ok(laid)
+    }
+
+    async fn patterns(
+        &self,
+        org: TenantId,
+        query: &LogQuery,
+        baseline: Option<Window>,
+        limit: PatternLimit,
+    ) -> Result<Vec<LogPattern>, StoreError> {
+        let mut read = query.clone();
+        if let Some(widened) = baseline.and_then(|baseline| {
+            Window::new(baseline.from_unix_nanos(), query.window.to_unix_nanos()).ok()
+        }) {
+            read.window = widened;
+        }
+        let compiled = Compiled::of_logs(&read.query);
+        let filters = Filters::of(org, &read, &compiled, false);
+        let sql = filters.sql(PATTERNS);
+        let lead = self
+            .client
+            .query(&sql)
+            .bind(nanos(query.window.from_unix_nanos()))
+            .bind(TEMPLATE_PREFIX)
+            .bind(UUID)
+            .bind(IP)
+            .bind(HEX)
+            .bind(NUMBER);
+        let rows: Vec<PatternRow> = filters
+            .bind(lead)
+            .bind(limit.count())
+            .fetch_all()
+            .await
+            .map_err(|error| refused(&error))?;
+        Ok(rows
+            .into_iter()
+            .map(|row| LogPattern {
+                template: row.template.into(),
+                count: row.hits,
+                earlier: row.earlier,
+                first_seen_unix_nanos: unsigned(row.first_ns),
+                last_seen_unix_nanos: unsigned(row.last_ns),
+                severity: read_severity(&row.level),
+                sample: row.sample.into(),
+            })
+            .collect())
     }
 
     async fn attributes(

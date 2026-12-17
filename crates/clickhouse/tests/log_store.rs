@@ -8,8 +8,8 @@ use ferristrace_clickhouse::{
 };
 use ferristrace_domain::{
     AttributeFilter, AttributeKey, Buckets, Clause, Expr, FacetFilter, Field, LogBucket, LogQuery,
-    LogReader, LogRecord, LogSink, Op, ProjectId, Query, RetentionDays, Scalar, Scope, Severity,
-    SpanId, TenantId, TraceId, Value, Window,
+    LogReader, LogRecord, LogSink, Op, PatternLimit, ProjectId, Query, RetentionDays, Scalar,
+    Scope, Severity, SpanId, TenantId, TraceId, Value, Window, baseline_of,
 };
 use ferristrace_infra::FixedClock;
 use uuid::Uuid;
@@ -557,4 +557,136 @@ async fn attributes_list_both_log_and_resource_keys_with_their_values() {
     assert!(names.contains(&"host.name") && names.contains(&"http.route"));
     assert_eq!(values.len(), 1);
     assert_eq!(&*values[0].value, "web-1");
+}
+
+fn the_second_hour() -> Window {
+    Window::new(BASE + 3600 * SECOND, BASE + 7200 * SECOND).expect("an hour")
+}
+
+async fn a_patterned_morning(client: &Client) {
+    let sink = sink_of(client);
+    sent(
+        &sink,
+        Scope::of(org(1)),
+        vec![
+            a_log(
+                100,
+                "checkout",
+                Severity::Warn,
+                "payment 41 refused by 10.0.0.1:8080",
+            ),
+            a_log(
+                200,
+                "checkout",
+                Severity::Info,
+                "cart 0b5a1e4c-2f6d-4a8e-9c3b-7d1e2f3a4b5c opened",
+            ),
+            a_log(300, "checkout", Severity::Info, "warming up"),
+            a_log(
+                3700,
+                "checkout",
+                Severity::Warn,
+                "payment 42 refused by 10.0.0.2:443",
+            ),
+            a_log(
+                3800,
+                "checkout",
+                Severity::Error,
+                "payment 7 refused by 10.0.0.9:80",
+            ),
+            a_log(
+                3900,
+                "checkout",
+                Severity::Warn,
+                "payment 1.5 refused by 10.0.0.3:80",
+            ),
+            a_log(
+                4000,
+                "checkout",
+                Severity::Info,
+                "cart 9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b opened",
+            ),
+            a_log(
+                4100,
+                "checkout",
+                Severity::Error,
+                "trace 0123456789abcdef0123 lost",
+            ),
+        ],
+    )
+    .await;
+    sent(
+        &sink,
+        Scope::of(org(2)),
+        vec![a_log(
+            3700,
+            "checkout",
+            Severity::Warn,
+            "payment 9 refused by 10.0.0.4:80",
+        )],
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn lines_that_differ_only_by_their_variable_parts_share_a_pattern() {
+    let Some(client) = prepared("ferristrace_logs_patterns").await else {
+        return;
+    };
+    a_patterned_morning(&client).await;
+
+    let patterns = ClickhouseLogReader::new(client)
+        .patterns(
+            org(1),
+            &LogQuery::over(the_second_hour()),
+            baseline_of(the_second_hour()),
+            PatternLimit::default(),
+        )
+        .await
+        .expect("the patterns");
+
+    let seen: Vec<(&str, u64, bool)> = patterns
+        .iter()
+        .map(|pattern| (&*pattern.template, pattern.count, pattern.is_new()))
+        .collect();
+    assert_eq!(
+        seen,
+        vec![
+            ("payment <n> refused by <ip>", 3, false),
+            ("cart <uuid> opened", 1, false),
+            ("trace <hex> lost", 1, true),
+        ]
+    );
+    let payments = &patterns[0];
+    assert_eq!(payments.earlier, 1);
+    assert_eq!(payments.severity, Severity::Error);
+    assert_eq!(&*payments.sample, "payment 1.5 refused by 10.0.0.3:80");
+    assert_eq!(payments.first_seen_unix_nanos, BASE + 3700 * SECOND);
+    assert_eq!(payments.last_seen_unix_nanos, BASE + 3900 * SECOND);
+}
+
+#[tokio::test]
+async fn patterns_follow_the_filters_and_the_limit() {
+    let Some(client) = prepared("ferristrace_logs_patterns_filtered").await else {
+        return;
+    };
+    a_patterned_morning(&client).await;
+    let mut warnings = LogQuery::over(the_second_hour());
+    warnings.severities = vec![Severity::Warn];
+
+    let narrowed = ClickhouseLogReader::new(client)
+        .patterns(
+            org(1),
+            &warnings,
+            None,
+            PatternLimit::try_from(1).expect("one"),
+        )
+        .await
+        .expect("the patterns");
+    assert_eq!(narrowed.len(), 1);
+    assert_eq!(narrowed[0].count, 2);
+    assert!(
+        narrowed[0].is_new(),
+        "without a baseline every pattern is new"
+    );
 }

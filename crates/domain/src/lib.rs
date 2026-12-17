@@ -131,8 +131,9 @@ pub use llm::{
     SPEND_POINTS, SeenModel, Spend, SpendGroup, SpendQuery, SpendRead, Unpriced,
 };
 pub use logs::{
-    BadLogQuery, Buckets, DEFAULT_BUCKETS, DEFAULT_LOG_LIMIT, LogBucket, LogCursor, LogPage,
-    LogQuery, LogReader, LogSearch, MAX_BUCKETS, MAX_LOG_LIMIT,
+    BadLogQuery, Buckets, DEFAULT_BUCKETS, DEFAULT_LOG_LIMIT, DEFAULT_PATTERNS,
+    LONGEST_BASELINE_NANOS, LogBucket, LogCursor, LogPage, LogPattern, LogQuery, LogReader,
+    LogSearch, MAX_BUCKETS, MAX_LOG_LIMIT, MAX_PATTERNS, PatternLimit, baseline_of,
 };
 pub use metrics::{
     Aggregation, BadAggregation, BadMetricKind, BadMetricQuery, Exemplar, HistogramPoint,

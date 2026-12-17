@@ -10,9 +10,10 @@ use ferristrace_application::testing::{Bearers, Inert, Untransacted};
 use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Buckets, IssuedKey, KeyExpiry, KeyId, KeyName,
-    KeyScopes, LogBucket, LogCursor, LogPage, LogQuery, LogReader, LogRecord, Membership,
-    Memberships, NoPhotos, OrgRole, ProjectId, ReadGrant, Session, SessionError, SessionStore,
-    SessionToken, Severity, SpanId, StoreError, TenantId, TraceId, UnixSeconds, WhoamiError,
+    KeyScopes, LogBucket, LogCursor, LogPage, LogPattern, LogQuery, LogReader, LogRecord,
+    Membership, Memberships, NoPhotos, OrgRole, PatternLimit, ProjectId, ReadGrant, Session,
+    SessionError, SessionStore, SessionToken, Severity, SpanId, StoreError, TenantId, TraceId,
+    UnixSeconds, WhoamiError, Window,
 };
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -127,9 +128,14 @@ impl RepoFor<domain::ApiKeys> for Fakes {
 #[derive(Debug, Default)]
 struct Shelf {
     asked: Mutex<Vec<(TenantId, LogQuery, Option<Buckets>)>>,
+    grouped: Mutex<Vec<(Option<Window>, PatternLimit)>>,
 }
 
 impl Shelf {
+    fn grouped(&self) -> Vec<(Option<Window>, PatternLimit)> {
+        self.grouped.lock().expect("the lock").clone()
+    }
+
     fn asked(&self) -> Vec<(TenantId, LogQuery, Option<Buckets>)> {
         self.asked.lock().expect("the lock").clone()
     }
@@ -201,6 +207,34 @@ impl LogReader for Store {
         laid[0].add(Severity::Error, 2);
         laid[0].add(Severity::Info, 5);
         Ok(laid)
+    }
+
+    async fn patterns(
+        &self,
+        org: TenantId,
+        query: &LogQuery,
+        baseline: Option<Window>,
+        limit: PatternLimit,
+    ) -> Result<Vec<LogPattern>, StoreError> {
+        self.0
+            .asked
+            .lock()
+            .expect("the lock")
+            .push((org, query.clone(), None));
+        self.0
+            .grouped
+            .lock()
+            .expect("the lock")
+            .push((baseline, limit));
+        Ok(vec![LogPattern {
+            template: "payment <n> refused".into(),
+            count: 38_000,
+            earlier: 0,
+            first_seen_unix_nanos: 1_700_000_001_000_000_000,
+            last_seen_unix_nanos: 1_700_000_059_000_000_000,
+            severity: Severity::Error,
+            sample: "payment 42 refused".into(),
+        }])
     }
 }
 
@@ -719,4 +753,50 @@ async fn a_placement_rides_with_a_query_tree() {
             .map(ferristrace_domain::PlacementName::as_str),
         Some("checkout-1")
     );
+}
+
+#[tokio::test]
+async fn the_patterns_route_groups_a_query_against_the_period_before() {
+    let shelf = Arc::new(Shelf::default());
+    let body = format!(
+        r#"{{"from":{FROM_MS},"to":{TO_MS},"limit":20,"query":{{"field":"service","op":"eq","value":"checkout"}}}}"#
+    );
+
+    let (status, text) = served(Some(Arc::clone(&shelf)), posting("patterns", &body)).await;
+
+    assert_eq!(status, StatusCode::OK, "{text}");
+    let answer: serde_json::Value = serde_json::from_str(&text).expect("json");
+    assert_eq!(
+        answer,
+        serde_json::json!({"patterns": [{
+            "template": "payment <n> refused",
+            "count": 38_000,
+            "new": true,
+            "first_ns": 1_700_000_001_000_000_000_u64,
+            "last_ns": 1_700_000_059_000_000_000_u64,
+            "severity": "error",
+            "sample": "payment 42 refused",
+        }]})
+    );
+    assert!(!shelf.asked()[0].1.query.is_anything());
+    let minute = (TO_MS - FROM_MS) * 1_000_000;
+    let from = FROM_MS * 1_000_000;
+    assert_eq!(
+        shelf.grouped(),
+        vec![(
+            Some(Window::new(from - minute, from).expect("a window")),
+            PatternLimit::try_from(20).expect("twenty")
+        )]
+    );
+}
+
+#[tokio::test]
+async fn a_pattern_list_too_long_is_refused_before_the_store() {
+    let shelf = Arc::new(Shelf::default());
+    let body = format!(r#"{{"from":{FROM_MS},"to":{TO_MS},"limit":201}}"#);
+
+    let (status, _) = served(Some(Arc::clone(&shelf)), posting("patterns", &body)).await;
+
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(shelf.asked().is_empty());
 }

@@ -4,4 +4,6 @@ pub enum BadLogQuery {
     Limit { max: u32 },
     #[error("a histogram holds between 1 and {max} buckets")]
     Buckets { max: u32 },
+    #[error("a pattern list holds between 1 and {max} patterns")]
+    Patterns { max: u32 },
 }

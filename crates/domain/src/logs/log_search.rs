@@ -1,3 +1,4 @@
+use super::patterns::{LogPattern, PatternLimit, baseline_of};
 use super::ports::LogReader;
 use super::value_objects::{Buckets, LogBucket, LogPage, LogQuery};
 use crate::access::{ApiKeys, Reader, Readers};
@@ -54,6 +55,26 @@ where
         let mut narrowed = query.clone();
         narrowed.project = project;
         Ok(self.reader.histogram(org, &narrowed, buckets).await?)
+    }
+
+    pub async fn patterns(
+        &self,
+        who: &Reader,
+        org: TenantId,
+        query: &LogQuery,
+        limit: PatternLimit,
+    ) -> Result<Vec<LogPattern>, ExploreError> {
+        let project = self.readers.grant(who, org).await?.narrow(query.project)?;
+        let baseline = baseline_of(query.window);
+        if project == query.project {
+            return Ok(self.reader.patterns(org, query, baseline, limit).await?);
+        }
+        let mut narrowed = query.clone();
+        narrowed.project = project;
+        Ok(self
+            .reader
+            .patterns(org, &narrowed, baseline, limit)
+            .await?)
     }
 
     pub async fn facets(
