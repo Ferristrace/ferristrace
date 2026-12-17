@@ -5,10 +5,12 @@ import { Link, useSearchParam } from '@/lib/router'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Segmented } from '@/components/ui/segmented'
 import { Switch } from '@/components/ui/switch'
 import { Kbd } from '@/components/ui/misc'
 import { EmptyState, PageHeader, SeverityBadge } from '@/components/ft/bits'
 import { ResultsCard } from '@/pages/explore/ResultsCard'
+import { PatternsCard } from '@/pages/logs/Patterns'
 import { AttachToIncident } from '@/components/ft/AttachToIncident'
 import { Facets } from '@/components/ft/Facets'
 import { FilterBar } from '@/components/ft/FilterBar'
@@ -17,6 +19,7 @@ import { PlacementChips, PlacementPicker, placedCount } from '@/components/ft/Pl
 import { QueryBar } from '@/components/ft/QueryBar'
 import { ViewsPanel, ViewsToggle, useViewsState } from '@/components/ft/Views'
 import { legacyText, legacyZoom, msOf, useLogExplorer, type LogRecord } from '@/data/logs'
+import { usePatterns } from '@/data/patterns'
 import { isPlaced, NOWHERE, usePlacement, type Placement } from '@/data/placement'
 import { keyOf, TAIL_MS, useLogTail } from '@/data/tail'
 import type { Definition } from '@/data/views'
@@ -111,6 +114,8 @@ function LogsPage() {
   const rawQuery = useSearchParam('q')
   const legacy = useSearchParam('f')
   const viewParam = useSearchParam('view')
+  const asParam = useSearchParam('as')
+  const grouped = asParam === 'patterns'
   const zoom = useZoom()
   const text = useMemo(() => (rawQuery !== undefined ? queryTextOf(rawQuery) : legacyText(legacy)), [rawQuery, legacy])
   const parsed = useMemo(() => parse(text), [text])
@@ -143,15 +148,24 @@ function LogsPage() {
 
   const viewKey = viewParam ?? (items.length === 0 ? 'recent' : undefined)
   const current = useMemo<Definition>(() => ({ q: normalise(text), o: 'started', t: 'traces', m: 'count', g: '' }), [text])
-  const show = (next: Partial<{ q: string; view: string | undefined }>) => {
-    const merged = { q: text, view: viewParam, ...next }
+  const show = (next: Partial<{ q: string; view: string | undefined; as: string | undefined }>) => {
+    const merged = { q: text, view: viewParam, as: asParam, ...next }
     void goTo({
       to: '.' as never,
-      search: ((search: Record<string, unknown>) => ({ ...search, f: undefined, q: merged.q.trim() === '' ? undefined : merged.q, view: merged.view })) as never,
+      search: ((search: Record<string, unknown>) => ({ ...search, f: undefined, q: merged.q.trim() === '' ? undefined : merged.q, view: merged.view, as: merged.as })) as never,
       replace: true,
     })
     setOpen(null)
     setCursor(-1)
+  }
+  const showAs = (next: 'lines' | 'patterns') => {
+    if (next === 'patterns') setLive(false)
+    show({ as: next === 'patterns' ? 'patterns' : undefined })
+  }
+  const showLinesOf = (literal: string) => {
+    const clause = parse(`body CONTAINS "${literal.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`)
+    const added = clause.ok ? clause.items : []
+    show({ q: itemsText([...items, ...added]), as: undefined })
   }
   const zoomTo = (from: number, to: number | undefined) => {
     if (to !== undefined) setLive(false)
@@ -173,13 +187,14 @@ function LogsPage() {
     if (at > 0) setItems([...items, { field: { attr: pair.slice(0, at) }, op: 'eq', value: pair.slice(at + 1) }])
   }
 
-  const explorer = useLogExplorer(items, windowMs, FIRST_PAGE, live, placement)
+  const explorer = useLogExplorer(items, windowMs, FIRST_PAGE, live || grouped, placement)
   const tail = useLogTail(items, windowMs, placement, live)
+  const found = usePatterns(items, windowMs, placement, grouped)
   const { more, older, loadingOlder } = explorer
   const records = live ? tail.rows : explorer.records
   const loading = live ? false : explorer.loading
   const pending = live ? tail.pending : explorer.pending
-  const failed = live ? tail.failed : explorer.failed
+  const failed = grouped ? found.failed : live ? tail.failed : explorer.failed
   const follow = (on: boolean) => {
     setLive(on)
     if (on && zoom) zoomTo(0, undefined)
@@ -204,7 +219,7 @@ function LogsPage() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement
       if (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA' || el.isContentEditable) return
-      if (e.metaKey || e.ctrlKey || e.altKey || ids.length === 0) return
+      if (e.metaKey || e.ctrlKey || e.altKey || ids.length === 0 || grouped) return
       if (e.key === 'j' || e.key === 'ArrowDown') { e.preventDefault(); if (live) tail.pause(); setCursor((c) => Math.min(ids.length - 1, c + 1)); return }
       if (e.key === 'k' || e.key === 'ArrowUp') { e.preventDefault(); if (live) tail.pause(); setCursor((c) => Math.max(0, c - 1)); return }
       if (e.key === 'Escape') { setOpen(null); return }
@@ -251,12 +266,12 @@ function LogsPage() {
           <ListFilter />Filters{items.length > 0 ? <span className="rounded-full bg-primary px-1.5 font-mono text-[11px] text-primary-foreground">{items.length}</span> : null}
         </Button>
         <AttachToIncident attachment={attachment} />
-        {live ? (
+        {live && !grouped ? (
           tail.paused
             ? <Button size="sm" variant="outline" onClick={tail.resume}><Play aria-hidden />Resume</Button>
             : <Button size="sm" variant="outline" onClick={tail.pause}><Pause aria-hidden />Pause</Button>
         ) : null}
-        <Switch checked={live} onCheckedChange={follow} label={<span className="inline-flex items-center gap-1.5"><Radio className="size-3.5" aria-hidden />Live</span>} />
+        {grouped ? null : <Switch checked={live} onCheckedChange={follow} label={<span className="inline-flex items-center gap-1.5"><Radio className="size-3.5" aria-hidden />Live</span>} />}
       </PageHeader>
       {viewsState.dialog}
       <div className="grid gap-4 md:grid-cols-[248px_minmax(0,1fr)]">
@@ -272,6 +287,7 @@ function LogsPage() {
           {!parsed.ok ? <p role="alert" className="m-0 text-caption text-destructive-text">The query in this link is not valid, so nothing is filtered: {parsed.error}.</p> : null}
           <div className="flex flex-wrap items-center gap-2" role="search">
             <FilterBar items={items} onChange={setItems} rangeMs={windowMs} />
+            <Segmented<'lines' | 'patterns'> label="Show" value={grouped ? 'patterns' : 'lines'} onChange={showAs} options={[{ value: 'lines', label: 'Lines' }, { value: 'patterns', label: 'Patterns' }]} />
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="outline" size="sm" aria-label="Kubernetes placement"><Boxes />Kubernetes{placedCount(placement) > 0 ? <span className="rounded-full bg-primary px-1.5 font-mono text-[11px] text-primary-foreground">{placedCount(placement)}</span> : null}</Button>
@@ -289,7 +305,7 @@ function LogsPage() {
             </div>
           ) : null}
           {!unconfigured && !invalid ? <LogHistogram items={items} rangeMs={windowMs} onZoom={(from, to) => zoomTo(from, to)} placement={placement} live={live} /> : null}
-          {live && tail.paused ? (
+          {live && !grouped && tail.paused ? (
             <div role="status" className="flex flex-wrap items-center gap-2 rounded-md border bg-panel-head px-3 py-2 text-caption">
               <span>Live is paused. {tail.waiting === 0 ? 'No new lines yet.' : `${tail.waiting.toLocaleString('en-US')} new line${tail.waiting === 1 ? '' : 's'} since you paused.`}</span>
               <Button size="sm" onClick={tail.resume}><Play aria-hidden />Resume</Button>
@@ -300,6 +316,8 @@ function LogsPage() {
             <EmptyState title="Logs are not configured">This deployment has no span store, so there are no logs to read. Configure one to see log records here.</EmptyState>
           ) : invalid ? (
             <EmptyState title="That search is not valid" actions={<Button size="sm" onClick={clear}>Clear filters</Button>}>{because(failed, 'Check the query and the filters.')}</EmptyState>
+          ) : grouped ? (
+            <PatternsCard patterns={found.patterns} pending={found.pending} loading={found.loading} failed={failed} onShow={showLinesOf} />
           ) : failed ? (
             <EmptyState title="The logs could not be read">{because(failed, 'The log store did not answer.')}</EmptyState>
           ) : records.length === 0 ? (
