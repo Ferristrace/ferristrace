@@ -1,4 +1,4 @@
-import { CircleX, Copy, ScrollText, X } from 'lucide-react'
+import { CircleX, Columns2, Copy, ScrollText, X } from 'lucide-react'
 import { useState } from 'react'
 import { useNavigate as useRouterNavigate } from '@tanstack/react-router'
 import { Link, useParams } from '@/lib/router'
@@ -21,6 +21,10 @@ import { dur, num, stamp } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useMedia } from '@/lib/media'
 import { NotFound } from './NotFound'
+
+const PEERS_AROUND_MS = 60 * 60 * 1000
+
+const compareWith = (slow: string, startedAtMs: number) => ({ slow, from: String(Math.round(startedAtMs - PEERS_AROUND_MS)), to: String(Math.round(startedAtMs + PEERS_AROUND_MS)) })
 
 export function TraceDetail() {
   const { id } = useParams()
@@ -61,6 +65,7 @@ export function TraceDetail() {
         <span className="flex-1" />
         <Button size="sm" onClick={() => { void navigator.clipboard?.writeText(t.id); toast.success('Trace id copied') }}><Copy />Copy id</Button>
         <Button asChild size="sm"><Link to="/logs" search={logsFilter}><ScrollText />Logs for this trace</Link></Button>
+        <Button asChild size="sm"><Link to="/traces/compare" search={compareWith(t.id, t.startedAtMs)}><Columns2 />Compare</Link></Button>
         <AttachToIncident attachment={{ kind: 'trace', reference: t.id, label: t.root.slice(0, 200) }} />
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-control text-muted-foreground">

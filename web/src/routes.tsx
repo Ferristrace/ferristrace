@@ -37,6 +37,7 @@ import { ServiceMap } from '@/pages/ServiceMap'
 import { Services } from '@/pages/Services'
 import { StatusPageEditor } from '@/pages/StatusPageEditor'
 import { TraceDetail } from '@/pages/TraceDetail'
+import { TraceCompare } from '@/pages/TraceCompare'
 import { Traces } from '@/pages/Traces'
 import { BUILT_IN } from '@/data/views'
 import { Welcome } from '@/pages/auth/Welcome'
@@ -196,6 +197,7 @@ const routeTree = rootRoute.addChildren([
     inShell('/infra/kubernetes/nodes/$name', KubernetesNode, real),
     inShell('/traces', Traces, timed),
     ...(['errors', 'slow', 'explore'] as const).map((view) => oldTracesView(view)),
+    inShell('/traces/compare', TraceCompare, {}),
     inShell('/traces/$id', TraceDetail, {}),
     inShell('/logs', Logs, timed),
     inShell('/metrics', Metrics, timed),

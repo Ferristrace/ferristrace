@@ -10,7 +10,7 @@ import { boundsOf, useZoom, zoomKey, type Zoom } from '@/lib/bounds'
 export type SpanStatus = 'ok' | 'error' | 'unset'
 
 export type TraceRow = { id: string; root: string; svc: string; status: SpanStatus; code: number | null; start: string; startedAtMs: number; durationMs: number; dur: string; spans: number; errors: number }
-export type Span = { id: string; name: string; svc: string; depth: number; offset: number; width: number; dur: string; status: SpanStatus; err: boolean; kind: string; attrs: [string, string][]; events: Happening[] }
+export type Span = { id: string; parent: string | null; name: string; svc: string; depth: number; startUs: number; durationUs: number; offset: number; width: number; dur: string; status: SpanStatus; err: boolean; kind: string; attrs: [string, string][]; events: Happening[] }
 
 type Listed = {
   trace_id: string
@@ -118,9 +118,12 @@ export function laidOut(trace: Waterfall): Span[] {
     if (out.length >= trace.spans.length) return
     out.push({
       id: span.span_id,
+      parent: span.parent_span_id && byId.has(span.parent_span_id) && span.parent_span_id !== span.span_id ? span.parent_span_id : null,
       name: span.name,
       svc: span.service,
       depth,
+      startUs: span.start_offset_us,
+      durationUs: span.duration_us,
       offset: (span.start_offset_us / total) * 100,
       width: Math.max((span.duration_us / total) * 100, 0.1),
       dur: dur(span.duration_us / 1000),
