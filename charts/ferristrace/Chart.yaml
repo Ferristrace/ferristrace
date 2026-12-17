@@ -2,8 +2,8 @@ apiVersion: v2
 name: ferristrace
 description: FerrisTrace, an OpenTelemetry observability platform, as one Deployment. Postgres, ClickHouse and Redis are external.
 type: application
-version: 0.2.0
-appVersion: "0.2.0"
+version: 0.3.0
+appVersion: "0.3.0"
 home: https://github.com/Ferristrace/ferristrace
 sources:
   - https://github.com/Ferristrace/ferristrace
