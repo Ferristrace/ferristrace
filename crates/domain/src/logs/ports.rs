@@ -1,8 +1,9 @@
 use core::future::Future;
 
+use super::patterns::{LogPattern, PatternLimit};
 use super::value_objects::{Buckets, LogBucket, LogPage, LogQuery};
 use crate::explore::{
-    AttributeFilter, AttributeKey, FacetFilter, Facets, SeenAttribute, SeenValue,
+    AttributeFilter, AttributeKey, FacetFilter, Facets, SeenAttribute, SeenValue, Window,
 };
 use crate::store::StoreError;
 use crate::telemetry::TenantId;
@@ -44,6 +45,16 @@ pub trait LogReader {
         _filter: &FacetFilter,
     ) -> impl Future<Output = Result<Facets, StoreError>> + Send {
         async { Ok(Facets::default()) }
+    }
+
+    fn patterns(
+        &self,
+        _org: TenantId,
+        _query: &LogQuery,
+        _baseline: Option<Window>,
+        _limit: PatternLimit,
+    ) -> impl Future<Output = Result<Vec<LogPattern>, StoreError>> + Send {
+        async { Ok(Vec::new()) }
     }
 }
 
@@ -89,6 +100,16 @@ impl<T: LogReader + Sync> LogReader for &T {
     ) -> impl Future<Output = Result<Facets, StoreError>> + Send {
         (*self).facets(org, filter)
     }
+
+    fn patterns(
+        &self,
+        org: TenantId,
+        query: &LogQuery,
+        baseline: Option<Window>,
+        limit: PatternLimit,
+    ) -> impl Future<Output = Result<Vec<LogPattern>, StoreError>> + Send {
+        (*self).patterns(org, query, baseline, limit)
+    }
 }
 
 impl<T: LogReader + Send + Sync> LogReader for std::sync::Arc<T> {
@@ -132,5 +153,15 @@ impl<T: LogReader + Send + Sync> LogReader for std::sync::Arc<T> {
         filter: &FacetFilter,
     ) -> impl Future<Output = Result<Facets, StoreError>> + Send {
         self.as_ref().facets(org, filter)
+    }
+
+    fn patterns(
+        &self,
+        org: TenantId,
+        query: &LogQuery,
+        baseline: Option<Window>,
+        limit: PatternLimit,
+    ) -> impl Future<Output = Result<Vec<LogPattern>, StoreError>> + Send {
+        self.as_ref().patterns(org, query, baseline, limit)
     }
 }

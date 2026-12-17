@@ -1,6 +1,7 @@
 use ferristrace_domain::{
     AttributeFilter, AttributeKey, Buckets, ExploreError, FacetFilter, Facets, LogBucket, LogPage,
-    LogQuery, LogSearch, Reader, Readers, SeenAttribute, SeenValue, TenantId, Whoami,
+    LogPattern, LogQuery, LogSearch, PatternLimit, Reader, Readers, SeenAttribute, SeenValue,
+    TenantId, Whoami,
 };
 
 use crate::registry::ReadRepos;
@@ -44,6 +45,25 @@ where
             reader,
         )
         .histogram(who, org, query, buckets)
+        .await
+    }
+
+    #[transactional(sessions, memberships, api_keys, unavailable = ExploreError::StoreUnreachable)]
+    pub async fn log_patterns(
+        &self,
+        who: &Reader,
+        org: TenantId,
+        query: &LogQuery,
+        limit: PatternLimit,
+    ) -> Result<Vec<LogPattern>, ExploreError> {
+        let Some(reader) = &self.log_store else {
+            return Err(ExploreError::StoreUnreachable);
+        };
+        LogSearch::new(
+            Readers::new(Whoami::new(sessions, memberships), api_keys),
+            reader,
+        )
+        .patterns(who, org, query, limit)
         .await
     }
 

@@ -10,8 +10,8 @@ use ferristrace_application::Stack;
 use ferristrace_application::registry::ReadRepos;
 use ferristrace_domain::{
     AttributeKey, BadLogQuery, BadQuery, Buckets, ExploreError, FacetFilter, LogBucket, LogCursor,
-    LogPage, LogQuery, LogRecord, ProjectId, Query as LogFilter, Severity, Stream, TenantId,
-    TraceId, Window,
+    LogPage, LogPattern, LogQuery, LogRecord, PatternLimit, ProjectId, Query as LogFilter,
+    Severity, Stream, TenantId, TraceId, Window,
 };
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -34,6 +34,7 @@ where
         .route("/api/orgs/{org}/logs/search", post(search_by_query::<S>))
         .route("/api/orgs/{org}/logs/series", post(histogram_by_query::<S>))
         .route("/api/orgs/{org}/logs/facets", post(facets::<S>))
+        .route("/api/orgs/{org}/logs/patterns", post(patterns::<S>))
         .route("/api/orgs/{org}/log-attributes", get(attributes::<S>))
         .route(
             "/api/orgs/{org}/log-attributes/{key}/values",
@@ -82,6 +83,36 @@ impl From<LogPage> for Records {
         Self {
             records: page.records.into_iter().map(Into::into).collect(),
             next: page.next.map(spelled),
+        }
+    }
+}
+
+#[derive(Debug, Serialize)]
+pub struct Grouped {
+    patterns: Vec<Pattern>,
+}
+
+#[derive(Debug, Serialize)]
+struct Pattern {
+    template: Box<str>,
+    count: u64,
+    new: bool,
+    first_ns: u64,
+    last_ns: u64,
+    severity: &'static str,
+    sample: Box<str>,
+}
+
+impl From<LogPattern> for Pattern {
+    fn from(pattern: LogPattern) -> Self {
+        Self {
+            new: pattern.is_new(),
+            template: pattern.template,
+            count: pattern.count,
+            first_ns: pattern.first_seen_unix_nanos,
+            last_ns: pattern.last_seen_unix_nanos,
+            severity: pattern.severity.name(),
+            sample: pattern.sample,
         }
     }
 }
@@ -425,6 +456,29 @@ where
         .await?;
     Ok(Json(Histogram {
         buckets: counted.into_iter().map(Into::into).collect(),
+    }))
+}
+
+async fn patterns<S: Stack>(
+    State(state): State<AppState<S>>,
+    Path(org): Path<Uuid>,
+    headers: HeaderMap,
+    Json(asked): Json<Searching>,
+) -> Result<Json<Grouped>, LogRefused>
+where
+    S::Repos: ReadRepos,
+{
+    let who = reading(&state, &headers).await?;
+    let limit = asked
+        .limit
+        .map_or(Ok(PatternLimit::default()), PatternLimit::try_from)?;
+    let (query, _) = asked.log_query(false)?;
+    let found = state
+        .app
+        .log_patterns(&who, TenantId::new(org), &query, limit)
+        .await?;
+    Ok(Json(Grouped {
+        patterns: found.into_iter().map(Into::into).collect(),
     }))
 }
 
