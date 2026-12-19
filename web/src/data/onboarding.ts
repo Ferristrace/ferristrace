@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { get, json } from '@/auth/client'
 import { useOrganisations } from '@/auth/session'
+import { basePath } from '@/lib/base'
 import { useScope } from '@/lib/scope'
 
 export type Arrival = 'unknown' | 'waiting' | 'arrived'
@@ -40,7 +41,7 @@ export function useFirstSignals(): FirstSignals {
   return { traces: traces.arrival, logs: logs.arrival, metrics: metrics.arrival, trace: traces.first }
 }
 
-export const otlpBase = () => window.location.origin
+export const otlpBase = () => window.location.origin + basePath()
 
 export const otlpEndpoint = () => `${otlpBase()}/v1/traces`
 

@@ -937,7 +937,10 @@ async fn opening_the_mail_link_only_leads_to_the_confirmation_page_and_the_post_
     let (twice, again) = harness.served(OrgRole::Member, anonymous(&uri)).await;
 
     assert_eq!(status, StatusCode::SEE_OTHER);
-    assert_eq!(landed, json!({"location": format!("/ack?token={signed}")}));
+    assert_eq!(
+        landed,
+        json!({"location": format!("../../ack?token={signed}")})
+    );
     assert_eq!(twice, StatusCode::SEE_OTHER);
     assert_eq!(again, landed);
     let held = &harness.0.oncall.pages()[0];
@@ -978,21 +981,21 @@ async fn a_mail_link_passes_its_token_on_unchecked_and_acknowledges_nothing() {
     for (uri, location) in [
         (
             format!("/api/pages/ack?token={tampered}"),
-            format!("/ack?token={tampered}"),
+            format!("../../ack?token={tampered}"),
         ),
         (
             format!("/api/pages/ack?token={forged}"),
-            format!("/ack?token={forged}"),
+            format!("../../ack?token={forged}"),
         ),
         (
             format!("/api/pages/ack?token={expired}"),
-            format!("/ack?token={expired}"),
+            format!("../../ack?token={expired}"),
         ),
         (
             "/api/pages/ack?token=%3Cb%3E%20x%26y%2F%2Fz".to_owned(),
-            "/ack?token=%3Cb%3E%20x%26y%2F%2Fz".to_owned(),
+            "../../ack?token=%3Cb%3E%20x%26y%2F%2Fz".to_owned(),
         ),
-        ("/api/pages/ack".to_owned(), "/ack?token=".to_owned()),
+        ("/api/pages/ack".to_owned(), "../../ack?token=".to_owned()),
     ] {
         let (status, landed) = harness.served(OrgRole::Member, anonymous(&uri)).await;
 

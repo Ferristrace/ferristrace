@@ -103,7 +103,7 @@ export function StatusPageView({ view, compact, subscribe }: { view: PublicStatu
           <span className="text-[18px] font-semibold leading-6">{page.name} status</span>
           <span className="text-caption text-muted-foreground">{updatedAgo(page.updated_ms)}</span>
         </div>
-        {!compact && subscribe ? <Button asChild variant="outline" size="sm"><a href="#subscribe">Subscribe to updates</a></Button> : null}
+        {!compact && subscribe ? <Button asChild variant="outline" size="sm"><a href={`${window.location.pathname}${window.location.search}#subscribe`}>Subscribe to updates</a></Button> : null}
       </header>
       <main className="mx-auto flex max-w-[720px] flex-col gap-5 px-4 pb-16 pt-6 md:px-0">
         <section aria-live="polite" className={cn('flex items-start gap-3 rounded-md border px-4 py-4', banner.box)}>

@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ApiError, del, get, json, patch, post } from '@/auth/client'
+import { served } from '@/lib/base'
 import { useOrganisations } from '@/auth/session'
 import { nothingYet } from './orgs'
 
@@ -222,7 +223,7 @@ export const useOrderComponents = () =>
   )
 
 async function publicly<T>(path: string): Promise<T> {
-  const response = await fetch(path, { credentials: 'omit' })
+  const response = await fetch(served(path), { credentials: 'omit' })
   if (!response.ok) throw new ApiError(response.status, (await response.text()).trim())
   return (await response.json()) as T
 }
@@ -255,7 +256,7 @@ export function usePublicPostmortem(slug: string | undefined, incident: string |
 export function useSubscribe(slug: string | undefined, org?: string) {
   return useMutation({
     mutationFn: async (email: string) => {
-      const response = await fetch(`${apiStatusPath(slug, org)}/subscribe`, {
+      const response = await fetch(served(`${apiStatusPath(slug, org)}/subscribe`), {
         method: 'POST',
         credentials: 'omit',
         headers: { 'content-type': 'application/json' },

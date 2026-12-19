@@ -10,6 +10,7 @@ import { Table, Td, Th, Tr, SortTh } from '@/components/ui/misc'
 import { EmptyState, Kpi, PageHeader } from '@/components/ft/bits'
 import { Seen } from '@/pages/Infra'
 import { bytes, collectorConfig, KIND_LABEL, RECEIVER, useCluster, useInfrastructure, type ClusterPod, type InfraResource, type ResourceKind } from '@/data/infra'
+import { otlpBase } from '@/data/onboarding'
 import { ApiError, because } from '@/auth/client'
 import { sorted } from '@/lib/sorting'
 import { cn } from '@/lib/utils'
@@ -210,7 +211,7 @@ function ContainerTable({ containers }: { containers: InfraResource[] }) {
 
 function NothingReporting() {
   return (
-    <EmptyState icon={<Boxes />} title="No infrastructure is reporting" code={collectorConfig(window.location.origin)}>
+    <EmptyState icon={<Boxes />} title="No infrastructure is reporting" code={collectorConfig(otlpBase())}>
       A cluster, a host or a container shows up as soon as its OpenTelemetry Collector sends metrics for it. Clusters come from {RECEIVER.cluster}. Hosts come from {RECEIVER.host}. Containers come from {RECEIVER.container}.
     </EmptyState>
   )

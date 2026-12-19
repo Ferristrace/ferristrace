@@ -9,6 +9,7 @@ import { accountQuery, methodsQuery } from '@/auth/api'
 import { isUnauthorized, replayOutdated, wasOutdated } from '@/auth/client'
 import { STALLED, UNREACHABLE, createUserManager, isPublicPath, keepFresh, reauthenticate, safeTarget, signedOut, userManager } from '@/auth/oidc'
 import { sessionState } from '@/auth/renewal'
+import { appPath, served } from '@/lib/base'
 import { reconcileDevice } from '@/data/push'
 import { ProviderUnreachable, SignedOut, SignInStalled, SignInUnavailable } from '@/pages/auth/SignInTrouble'
 import { ScopeProvider } from '@/lib/scope'
@@ -46,7 +47,7 @@ function Session({ children }: { children: React.ReactNode }) {
   const { isLoading, isAuthenticated, user, error } = useAuth()
   const [stalled, setStalled] = useState(false)
   const [unreachable, setUnreachable] = useState(false)
-  const open = isPublicPath(window.location.pathname)
+  const open = isPublicPath(appPath())
   const state = sessionState({
     loading: isLoading,
     authenticated: isAuthenticated,
@@ -95,7 +96,7 @@ async function start() {
   const methods = await queryClient.fetchQuery(methodsQuery)
   const root = createRoot(document.getElementById('root')!)
   if (!methods.oidc || !methods.issuer || !methods.client_id) {
-    root.render(<StrictMode>{isPublicPath(window.location.pathname) ? <App /> : <SignInUnavailable />}</StrictMode>)
+    root.render(<StrictMode>{isPublicPath(appPath()) ? <App /> : <SignInUnavailable />}</StrictMode>)
     return
   }
   const manager = createUserManager(methods.issuer, methods.client_id)
@@ -104,7 +105,7 @@ async function start() {
     <StrictMode>
       <AuthProvider
         userManager={manager}
-        onSigninCallback={(user) => router.history.replace(safeTarget(user?.state))}
+        onSigninCallback={(user) => router.history.replace(served(safeTarget(user?.state)))}
       >
         <Session>
           <App />

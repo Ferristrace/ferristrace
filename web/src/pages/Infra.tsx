@@ -11,6 +11,7 @@ import { Table, Td, Th, SortTh } from '@/components/ui/misc'
 import { EmptyState, Kpi, PageHeader } from '@/components/ft/bits'
 import { bytes, collectorConfig, isReporting, useCluster, type ClusterNode, type ClusterPod, type ClusterWorkload } from '@/data/infra'
 import { placementSearch } from '@/data/placement'
+import { otlpBase } from '@/data/onboarding'
 import { pagesOf } from '@/lib/paging'
 import { sorted } from '@/lib/sorting'
 import { ApiError, because } from '@/auth/client'
@@ -542,7 +543,7 @@ function WorkloadsTab({ workloads, q, onPods }: { workloads: ClusterWorkload[]; 
 
 function NotReporting() {
   return (
-    <EmptyState icon={<Boxes />} title="Kubernetes is not reporting" code={collectorConfig(window.location.origin)}>
+    <EmptyState icon={<Boxes />} title="Kubernetes is not reporting" code={collectorConfig(otlpBase())}>
       No pod, node or workload metric arrived in the last 10 minutes. Add the k8s_cluster receiver (one replica) and the kubeletstats receiver (a DaemonSet) to your OpenTelemetry Collector, with the k8sattributes processor, and export to FerrisTrace over OTLP/HTTP with an ingest key. Set k8s.cluster.name to tell clusters apart.
     </EmptyState>
   )
