@@ -14,3 +14,7 @@ export const appPathFrom = (base: string, pathname: string): string => {
 }
 
 export const appPath = (): string => appPathFrom(basePath(), window.location.pathname)
+
+export const appRootFrom = (origin: string, base: string): string => `${origin}${base}/`
+
+export const appRoot = (): string => appRootFrom(window.location.origin, basePath())
