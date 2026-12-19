@@ -7,6 +7,7 @@ const server = process.env.FERRISTRACE_SERVER ?? 'http://localhost:4318'
 const api = { target: server, changeOrigin: false }
 
 export default defineConfig({
+  base: './',
   plugins: [react(), tailwindcss()],
   resolve: { alias: { '@': path.resolve(__dirname, 'src') } },
   server: {

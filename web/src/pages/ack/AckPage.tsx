@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
+import { served } from '@/lib/base'
 import { Link, useLocation } from '@/lib/router'
 import { cn } from '@/lib/utils'
 import { AuthFrame } from '@/pages/auth/frame'
@@ -22,7 +23,7 @@ export function AckPage() {
   const confirm = async () => {
     if (!token) return
     setState('sending')
-    setState(await acknowledge(token, fetch))
+    setState(await acknowledge(token, (url, init) => fetch(served(url), init)))
   }
 
   return (

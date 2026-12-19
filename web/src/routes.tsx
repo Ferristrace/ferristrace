@@ -3,6 +3,7 @@ import { Outlet, createRootRouteWithContext, createRoute, createRouter, redirect
 import { accountQuery } from '@/auth/api'
 import { isUnauthorized } from '@/auth/client'
 import { reauthenticate } from '@/auth/oidc'
+import { basePath } from '@/lib/base'
 import { AppShell } from '@/components/layout/AppShell'
 import { AckPage } from '@/pages/ack/AckPage'
 import { Ai } from '@/pages/Ai'
@@ -215,7 +216,7 @@ const routeTree = rootRoute.addChildren([
 ])
 
 export function createAppRouter(queryClient: QueryClient) {
-  return createRouter({ routeTree, context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true })
+  return createRouter({ routeTree, basepath: basePath() || '/', context: { queryClient }, defaultPreload: 'intent', scrollRestoration: true })
 }
 
 export type AppRouter = ReturnType<typeof createAppRouter>
