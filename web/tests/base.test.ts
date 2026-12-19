@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { appPathFrom, basePathOf, servedFrom } from '../src/lib/base.ts'
+import { appPathFrom, appRootFrom, basePathOf, servedFrom } from '../src/lib/base.ts'
 
 test('the base path is read from the base URI without a trailing slash', () => {
   assert.equal(basePathOf('https://h/'), '')
@@ -26,4 +26,10 @@ test('the base is stripped from the location path', () => {
   assert.equal(appPathFrom('/observability', '/observabilityx/traces'), '/observabilityx/traces')
   assert.equal(appPathFrom('/observability', '/other'), '/other')
   assert.equal(appPathFrom('', '/traces'), '/traces')
+})
+
+test('the app root is the origin and the base with a trailing slash', () => {
+  assert.equal(appRootFrom('https://h', ''), 'https://h/')
+  assert.equal(appRootFrom('https://h', '/observability'), 'https://h/observability/')
+  assert.equal(appRootFrom('https://h:8080', '/team/observability'), 'https://h:8080/team/observability/')
 })
