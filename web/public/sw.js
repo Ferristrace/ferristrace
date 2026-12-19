@@ -1,10 +1,13 @@
-const SHELL = 'ferristrace-shell-v3'
-const DATA = 'ferristrace-data-v1'
-const OFFLINE = '/offline.html'
-const APP = '/index.html'
-const KEPT = [OFFLINE, '/icon-192.png']
+const OWN = 'ferristrace-'
+const SHELL = `${OWN}shell-v3`
+const DATA = `${OWN}data-v1`
+const BASE = new URL('./', self.location.href).pathname
+const OFFLINE = `${BASE}offline.html`
+const APP = `${BASE}index.html`
+const ICON = `${BASE}icon-192.png`
+const KEPT = [OFFLINE, ICON]
 const STORED_AT = 'x-ferristrace-stored-at'
-const KEPT_DATA = /^\/(auth\/me$|api\/orgs\/[^/]+\/(incidents|members|pages)(\/|$))/
+const KEPT_DATA = /^(auth\/me$|api\/orgs\/[^/]+\/(incidents|members|pages)(\/|$))/
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(KEPT)).then(() => self.skipWaiting()))
@@ -13,7 +16,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((names) => Promise.all(names.filter((name) => name !== SHELL && name !== DATA).map((name) => caches.delete(name))))
+      .then((names) => Promise.all(names.filter((name) => name.startsWith(OWN) && name !== SHELL && name !== DATA).map((name) => caches.delete(name))))
       .then(() => self.clients.claim()),
   )
 })
@@ -77,10 +80,11 @@ self.addEventListener('fetch', (event) => {
   const request = event.request
   if (request.method !== 'GET') return
   const url = new URL(request.url)
-  if (url.origin !== self.location.origin) return
+  if (url.origin !== self.location.origin || !url.pathname.startsWith(BASE)) return
+  const path = url.pathname.slice(BASE.length)
   if (request.mode === 'navigate') event.respondWith(navigate(request))
-  else if (url.pathname.startsWith('/assets/')) event.respondWith(asset(request))
-  else if (KEPT_DATA.test(url.pathname)) event.respondWith(data(request))
+  else if (path.startsWith('assets/')) event.respondWith(asset(request))
+  else if (KEPT_DATA.test(path)) event.respondWith(data(request))
 })
 
 function safePath(path) {
@@ -88,7 +92,6 @@ function safePath(path) {
   return path
 }
 
-const ICON = '/icon-192.png'
 const ACK = 'ack'
 
 self.addEventListener('push', (event) => {
@@ -109,19 +112,25 @@ self.addEventListener('push', (event) => {
   )
 })
 
+const inApp = (path) => `${BASE}${path.slice(1)}`
+
 async function show(path) {
+  const target = inApp(path)
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
-  const same = windows.find((client) => new URL(client.url).origin === self.location.origin)
+  const same = windows.find((client) => {
+    const url = new URL(client.url)
+    return url.origin === self.location.origin && url.pathname.startsWith(BASE)
+  })
   if (same) {
     const focused = await same.focus()
-    return (focused ?? same).navigate(path)
+    return (focused ?? same).navigate(target)
   }
-  return self.clients.openWindow(path)
+  return self.clients.openWindow(target)
 }
 
 async function acknowledged(token) {
   try {
-    const response = await fetch('/api/pages/ack', {
+    const response = await fetch(inApp('/api/pages/ack'), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ token }),
