@@ -315,6 +315,7 @@ stores inside its own network rather than something to choose.
 | `FERRISTRACE_DEFAULT_PLAN` | `self-hosted` | The plan a new organisation starts on, one of `FERRISTRACE_PLANS`; required with Stripe |
 | `FERRISTRACE_STRIPE__*` | unset | Stripe keys and meter name; without them nothing is sold, see [Plans and payments](#plans-and-payments) |
 | `FERRISTRACE_WEB_ROOT` | set in the image | Where the built web application lives |
+| `FERRISTRACE_BASE_PATH` | `/` | Path the web application is served under, such as `/observability`. The proxy in front strips it before the request reaches the server, whose routes stay at `/` |
 | `FERRISTRACE_IMAGE` | built locally | A published image to run instead |
 | `FERRISKEY_DB_PASSWORD` | `ferriskey` | FerrisKey's own database password |
 | `FERRISKEY_ADMIN_USERNAME` | `admin` | FerrisKey's first admin, read once before its first start |
