@@ -101,6 +101,24 @@ describe('status page maintenances', () => {
     assert.deepEqual(groups.map((one) => [one.page_name, one.components.map((c) => c.name)]), [['Main', ['A', 'C']], ['Docs', ['B']]])
   })
 
+  it('keeps the postmortem link under the path the app is served from', () => {
+    const view: StatusData['PublicStatus'] = {
+      ...sample('light'),
+      incidents: [{ title: 'Checkout is down', status: 'resolved', severity: 'sev1', opened_ms: NOW - HOUR, resolved_ms: NOW, updates: [], postmortem_url: '/status/mercato/prod/postmortems/i1' }],
+    }
+    const linked = (baseURI: string) => {
+      Object.defineProperty(globalThis, 'document', { value: { baseURI }, configurable: true })
+      try {
+        return html(createElement(statusView.StatusPageView, { view }))
+      } finally {
+        Reflect.deleteProperty(globalThis, 'document')
+      }
+    }
+
+    assert.match(linked('https://h.example/observability/'), /href="\/observability\/status\/mercato\/prod\/postmortems\/i1"/)
+    assert.match(linked('https://h.example/'), /href="\/status\/mercato\/prod\/postmortems\/i1"/)
+  })
+
   it('shows the banner, the running card and the upcoming section on the public page', () => {
     const view: StatusData['PublicStatus'] = {
       ...sample('light'),
