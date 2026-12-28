@@ -6,7 +6,7 @@ import { Script, createContext } from 'node:vm'
 type Shown = { title: string; options: Record<string, unknown> }
 type Sent = { url: string; init: { method?: string; body?: string; credentials?: string } }
 
-async function worker(answer: () => Promise<{ ok: boolean }>) {
+async function worker(answer: () => Promise<{ ok: boolean }>, script = 'https://app.example.com/sw.js') {
   const listeners = new Map<string, (event: unknown) => void>()
   const shown: Shown[] = []
   const sent: Sent[] = []
@@ -24,7 +24,7 @@ async function worker(answer: () => Promise<{ ok: boolean }>) {
         opened.push(path)
       },
     },
-    location: { origin: 'https://app.example.com' },
+    location: new URL(script),
   }
   const fetch = (url: string, init: Sent['init']) => {
     sent.push({ url, init })
@@ -102,4 +102,15 @@ test('@spec-push-ack a tap on the notification itself opens the page and acknowl
 
   assert.deepEqual(phone.sent, [])
   assert.deepEqual(phone.opened, ['/incidents/9'])
+})
+
+test('@spec-worker-scope under a path prefix the worker acknowledges and opens pages under that prefix', async () => {
+  const phone = await worker(async () => ({ ok: false }), 'https://app.example.com/observability/sw.js')
+  await phone.push({ ...page, ack: 'v1.abc.def' })
+
+  await phone.click(phone.shown[0], 'ack')
+  await phone.click(phone.shown[1])
+
+  assert.equal(phone.sent[0].url, '/observability/api/pages/ack')
+  assert.deepEqual(phone.opened, ['/observability/incidents/9'])
 })
