@@ -3,6 +3,7 @@ mod culprits;
 mod export;
 mod first_seen;
 mod infra_read;
+mod issue_history;
 mod issues;
 mod job_read;
 mod llm_read;

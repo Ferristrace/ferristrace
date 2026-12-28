@@ -43,6 +43,8 @@ const issue = (over: Partial<Issue>): Issue => ({
   owner: null,
   decided_at_ms: 0,
   regressed: false,
+  introduced_in: null,
+  regressed_in: null,
   ...over,
 })
 

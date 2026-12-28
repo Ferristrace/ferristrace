@@ -47,6 +47,8 @@ const issue = (fingerprint: string, status: Issue['status'], firstSeen: number):
   owner: null,
   decided_at_ms: 0,
   regressed: false,
+  introduced_in: null,
+  regressed_in: null,
 })
 
 describe('@spec-l22-1 home hub', () => {

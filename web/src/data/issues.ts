@@ -19,6 +19,8 @@ export type Issue = {
   owner: string | null
   decided_at_ms: number
   regressed: boolean
+  introduced_in: string | null
+  regressed_in: string | null
 }
 
 export type Occurrence = {

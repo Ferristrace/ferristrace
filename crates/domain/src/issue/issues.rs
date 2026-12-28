@@ -1,7 +1,9 @@
-use super::entities::Issue;
+use super::entities::{Issue, returned};
 use super::errors::IssueError;
-use super::ports::{IssueDecisions, IssueReader};
-use super::value_objects::{Fingerprint, IssueFilter, MAX_LIMIT, Occurrence, Status};
+use super::ports::{IssueDecisions, IssueHistories, IssueReader};
+use super::value_objects::{
+    Decision, Fingerprint, IssueFilter, Lookback, MAX_LIMIT, Occurrence, Status,
+};
 use crate::access::{ApiKeys, Reader, Readers};
 use crate::audit::{Action, Actor, AuditEntry, AuditTrail, Detail, Target};
 use crate::catalogue::ProjectId;
@@ -28,7 +30,7 @@ where
     S: SessionStore,
     G: Memberships,
     K: ApiKeys,
-    R: IssueReader,
+    R: IssueReader + IssueHistories,
     P: IssueDecisions,
     A: AuditTrail,
     C: Clock,
@@ -70,18 +72,46 @@ where
             narrowed.project = project;
             self.reader.issues(org, &narrowed).await?
         };
+        if counted.is_empty() {
+            return Ok(Vec::new());
+        }
         let keys: Vec<(ProjectId, Fingerprint)> =
             counted.iter().map(|one| (one.project, one.print)).collect();
         let recorded = self.decisions.read_many(&keys).await?;
-        Ok(counted
-            .into_iter()
+        let decided: Vec<Decision> = counted
+            .iter()
             .map(|one| {
-                let decision = recorded
+                recorded
                     .iter()
                     .find(|held| held.project == one.project && held.print == one.print)
                     .map(|held| held.decision)
+                    .unwrap_or_default()
+            })
+            .collect();
+        let lookbacks: Vec<Lookback> = counted
+            .iter()
+            .zip(&decided)
+            .map(|(one, decision)| Lookback {
+                project: one.project,
+                print: one.print,
+                returned_after_unix_nanos: returned(one, decision)
+                    .then_some(decision.decided_at_unix_nanos),
+            })
+            .collect();
+        let mut recalled = self
+            .reader
+            .histories(org, &lookbacks, filter.window)
+            .await?;
+        Ok(counted
+            .into_iter()
+            .zip(decided)
+            .map(|(one, decision)| {
+                let history = recalled
+                    .iter_mut()
+                    .find(|held| held.project == one.project && held.print == one.print)
+                    .map(|held| std::mem::take(&mut held.history))
                     .unwrap_or_default();
-                Issue::of(one, decision)
+                Issue::of(one, decision, history)
             })
             .collect())
     }

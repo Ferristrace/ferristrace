@@ -10,16 +10,17 @@ use ferristrace_domain::{
     Buckets, CallPage, CallQuery, Carried, CheckoutUrl, Clock, ClusterFilter, ClusterReader,
     ClusterSnapshot, Counted, CustomerRef, DecompressedBytes, DeliveryError, Deploy, DeployFeed,
     Deployed, Device, Dispatch, Email, EmailList, Fingerprint, GatewayError, InfraFilter,
-    InfraReader, IngestKey, IssueFilter, IssueReader, IssuedKey, KeyExpiries, KeyExpiry, KeyId,
-    KeyName, KeyScopes, Letter, LlmReader, LogBucket, LogPage, LogQuery, LogReader, LogRecord,
-    LogSink, Metric, MetricDescriptor, MetricKind, MetricQuery, MetricReader, MetricSink,
-    Occurrence, PageDispatch, PageSize, PortalUrl, PriceRef, ProjectId, PushRefused, Pusher,
-    QuotaPolicy, ReadGrant, Release, ReleaseDetail, ReleaseFilter, ReleaseReader, Resource, Scope,
-    SeenModel, SeriesSet, ServiceEdge, ServiceFilter, ServiceSeries, ServiceSummary, SessionToken,
-    SinkError, Span, SpanCursor, SpanPage, SpanPages, SpanReader, SpanSink, SpendQuery, SpendRead,
-    StatusMailer, StoreError, TenantDirectory, TenantId, TokenRefusal, TraceFilter, TraceId,
-    TraceSummary, UnixSeconds, UnknownKey, UsageMeter, UsageReader, UserRefusal, UserTokens,
-    VerifiedToken, WebhookError, WebhookEvent, WebhookSecret, WebhookSender, WebhookUrl, Window,
+    InfraReader, IngestKey, IssueFilter, IssueHistories, IssueReader, IssuedKey, KeyExpiries,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Letter, LlmReader, LogBucket, LogPage, LogQuery,
+    LogReader, LogRecord, LogSink, Lookback, Metric, MetricDescriptor, MetricKind, MetricQuery,
+    MetricReader, MetricSink, Occurrence, PageDispatch, PageSize, PortalUrl, PriceRef, ProjectId,
+    PushRefused, Pusher, QuotaPolicy, ReadGrant, Recalled, Release, ReleaseDetail, ReleaseFilter,
+    ReleaseReader, Resource, Scope, SeenModel, SeriesSet, ServiceEdge, ServiceFilter,
+    ServiceSeries, ServiceSummary, SessionToken, SinkError, Span, SpanCursor, SpanPage, SpanPages,
+    SpanReader, SpanSink, SpendQuery, SpendRead, StatusMailer, StoreError, TenantDirectory,
+    TenantId, TokenRefusal, TraceFilter, TraceId, TraceSummary, UnixSeconds, UnknownKey,
+    UsageMeter, UsageReader, UserRefusal, UserTokens, VerifiedToken, WebhookError, WebhookEvent,
+    WebhookSecret, WebhookSender, WebhookUrl, Window,
 };
 
 use crate::registry::{Settle, UnitOfWork};
@@ -233,6 +234,17 @@ impl SpanPages for Inert {
         _limit: u32,
     ) -> Result<SpanPage, StoreError> {
         Ok(SpanPage::default())
+    }
+}
+
+impl IssueHistories for Inert {
+    async fn histories(
+        &self,
+        _tenant: TenantId,
+        _of: &[Lookback],
+        _window: Window,
+    ) -> Result<Vec<Recalled>, StoreError> {
+        Ok(Vec::new())
     }
 }
 

@@ -1,6 +1,8 @@
 use core::future::Future;
 
-use super::value_objects::{Counted, Fingerprint, IssueFilter, Occurrence, Recorded, Status};
+use super::value_objects::{
+    Counted, Fingerprint, IssueFilter, Lookback, Occurrence, Recalled, Recorded, Status,
+};
 use crate::catalogue::ProjectId;
 use crate::explore::Window;
 use crate::identity::AccountId;
@@ -42,6 +44,26 @@ impl<T: IssueReader + Sync> IssueReader for &T {
         limit: u32,
     ) -> impl Future<Output = Result<Vec<Occurrence>, StoreError>> + Send {
         (*self).occurrences(tenant, project, print, window, limit)
+    }
+}
+
+pub trait IssueHistories {
+    fn histories(
+        &self,
+        tenant: TenantId,
+        of: &[Lookback],
+        window: Window,
+    ) -> impl Future<Output = Result<Vec<Recalled>, StoreError>> + Send;
+}
+
+impl<T: IssueHistories + Sync> IssueHistories for &T {
+    fn histories(
+        &self,
+        tenant: TenantId,
+        of: &[Lookback],
+        window: Window,
+    ) -> impl Future<Output = Result<Vec<Recalled>, StoreError>> + Send {
+        (*self).histories(tenant, of, window)
     }
 }
 

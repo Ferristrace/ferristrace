@@ -9,10 +9,10 @@ use ferristrace_application::testing::{Bearers, Inert, Untransacted};
 use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Counted, Deploy, DeployFeed, Deployed, Fingerprint,
-    IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScopes, Membership,
-    Memberships, NoPhotos, Occurrence, OrgRole, ProjectId, ReadGrant, Release, ReleaseDetail,
-    ReleaseFilter, ReleaseReader, Session, SessionError, SessionStore, SessionToken, StoreError,
-    TenantId, Traffic, UnixSeconds, WhoamiError, Window,
+    IssueFilter, IssueHistories, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScopes,
+    Lookback, Membership, Memberships, NoPhotos, Occurrence, OrgRole, ProjectId, ReadGrant,
+    Recalled, Release, ReleaseDetail, ReleaseFilter, ReleaseReader, Session, SessionError,
+    SessionStore, SessionToken, StoreError, TenantId, Traffic, UnixSeconds, WhoamiError, Window,
 };
 use ferristrace_infra::FixedClock;
 use tower::ServiceExt;
@@ -178,6 +178,17 @@ impl ferristrace_domain::NewIssues for Store {
         _service: Option<&str>,
         _window: ferristrace_domain::Window,
     ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+impl IssueHistories for Store {
+    async fn histories(
+        &self,
+        _tenant: TenantId,
+        _of: &[Lookback],
+        _window: Window,
+    ) -> Result<Vec<Recalled>, StoreError> {
         Ok(Vec::new())
     }
 }

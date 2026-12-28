@@ -79,6 +79,8 @@ struct Listed {
     owner: Option<String>,
     decided_at_ms: u64,
     regressed: bool,
+    introduced_in: Option<String>,
+    regressed_in: Option<String>,
 }
 
 impl From<Issue> for Listed {
@@ -95,7 +97,12 @@ impl From<Issue> for Listed {
             status: issue.decision.status.as_str(),
             owner: issue.decision.owner.map(|who| who.to_string()),
             decided_at_ms: issue.decision.decided_at_unix_nanos / NANOS_PER_MILLI,
-            regressed: issue.regressed,
+            regressed: issue.regression.is_some(),
+            introduced_in: issue.introduced_in.map(Into::into),
+            regressed_in: issue
+                .regression
+                .and_then(|regression| regression.version)
+                .map(Into::into),
         }
     }
 }
@@ -319,5 +326,61 @@ impl IntoResponse for IssueRefused {
             }
         };
         (status, message).into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use ferristrace_domain::{
+        AroundDeploy, Counted, Decision, Fingerprint, History, Issue, ProjectId,
+    };
+    use uuid::Uuid;
+
+    use super::Listed;
+
+    fn listed(history: History) -> serde_json::Value {
+        let counted = Counted {
+            project: ProjectId::new(Uuid::from_u128(4)),
+            print: Fingerprint::new([7; 16]),
+            exception_type: "Boom".into(),
+            message: "it broke".into(),
+            service: "checkout".into(),
+            count: 40,
+            first_seen_unix_nanos: 1,
+            last_seen_unix_nanos: 2,
+        };
+        serde_json::to_value(Listed::from(Issue::of(
+            counted,
+            Decision::default(),
+            history,
+        )))
+        .expect("json")
+    }
+
+    #[test]
+    fn a_listed_issue_names_the_releases_that_introduced_and_regressed_it() {
+        let body = listed(History {
+            introduced_in: Some("1.0".into()),
+            returned_in: None,
+            deploys: vec![AroundDeploy {
+                version: "2.0".into(),
+                at_unix_nanos: 1,
+                before: 5,
+                after: 40,
+            }],
+        });
+
+        assert_eq!(body["introduced_in"], "1.0");
+        assert_eq!(body["regressed"], true);
+        assert_eq!(body["regressed_in"], "2.0");
+    }
+
+    #[test]
+    fn an_issue_with_no_known_release_says_null() {
+        let body = listed(History::default());
+
+        assert!(body["introduced_in"].is_null());
+        assert_eq!(body["regressed"], false);
+        assert!(body["regressed_in"].is_null());
     }
 }

@@ -28,7 +28,11 @@ Glossary
   occurrence   one exception event that belongs to an issue
   decision     what a person decided about an issue: unresolved, resolved,
                ignored, and who owns it
-  regression   an issue seen again after it was resolved
+  regression   an issue seen again after it was resolved, or an unresolved one
+               that a release made spike
+  spike        in the hour after a deploy, at least 10 exceptions thrown by
+               the deployed version, and at least twice the exceptions of the
+               hour before
 
 Invariants
   - Two exceptions share an issue when, and only when, they share a
@@ -45,6 +49,11 @@ Invariants
     the organisation it belongs to.                                    [test]
   - Resolving an issue that is seen again marks it regressed, and does not
     silently reopen it.                                                [test]
+  - The version shown is the `service.version` of the span that threw, never
+    a guess from the time of a deploy. An issue older than the column, or
+    first thrown without a version, names no release.                  [test]
+  - The release that introduced an issue is never the one that regressed it.
+                                                                       [test]
   - Counting is scoped to a window. An issue with no occurrence in the window
     is not in the answer, whatever its decision.                       [test]
 

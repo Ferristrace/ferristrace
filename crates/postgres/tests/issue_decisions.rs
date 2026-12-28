@@ -1,7 +1,7 @@
 use backend::Each;
 use ferristrace_application::registry::domain;
 use ferristrace_domain::{
-    AccountId, Counted, Decision, Fingerprint, Issue, IssueDecisions, ProjectId, Status,
+    AccountId, Counted, Decision, Fingerprint, History, Issue, IssueDecisions, ProjectId, Status,
 };
 use ferristrace_infra::FixedClock;
 use ferristrace_postgres::{CONTROL_PLANE, Postgres};
@@ -122,7 +122,9 @@ async fn an_issue_nobody_touched_has_no_row() {
     assert!(found.is_empty(), "nothing is written to say unresolved");
     assert_eq!(rows(&pool).await, 0);
     assert_eq!(
-        Issue::of(seen_at(5), Decision::default()).decision.status,
+        Issue::of(seen_at(5), Decision::default(), History::default())
+            .decision
+            .status,
         Status::Unresolved
     );
 }
@@ -222,11 +224,15 @@ async fn assigning_an_owner_keeps_the_moment_a_status_was_decided() {
         }
     );
     assert!(
-        Issue::of(seen_at(40), decision).regressed,
+        Issue::of(seen_at(40), decision, History::default())
+            .regression
+            .is_some(),
         "an occurrence after the resolution still reads as a regression once reassigned"
     );
     assert!(
-        !Issue::of(seen_at(15), decision).regressed,
+        Issue::of(seen_at(15), decision, History::default())
+            .regression
+            .is_none(),
         "an occurrence before the resolution is not one"
     );
 

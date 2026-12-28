@@ -3,7 +3,9 @@ use uuid::Uuid;
 use super::entities::Issue;
 use super::errors::BadFingerprint;
 use super::fingerprint::{fingerprint, normalise};
-use super::value_objects::{Counted, Decision, Fingerprint, Occurrence, Status};
+use super::value_objects::{
+    AroundDeploy, Counted, Decision, Fingerprint, History, Occurrence, Regression, Status,
+};
 use crate::catalogue::ProjectId;
 use crate::identity::AccountId;
 use crate::telemetry::{SpanId, TraceId};
@@ -158,6 +160,28 @@ fn counted(last_seen: u64) -> Counted {
     }
 }
 
+fn returned_in(version: &str) -> History {
+    History {
+        returned_in: Some(version.into()),
+        ..History::default()
+    }
+}
+
+fn regression_in(version: &str) -> Regression {
+    Regression {
+        version: Some(version.into()),
+    }
+}
+
+fn deploy(version: &str, at_unix_nanos: u64, before: u64, after: u64) -> AroundDeploy {
+    AroundDeploy {
+        version: version.into(),
+        at_unix_nanos,
+        before,
+        after,
+    }
+}
+
 fn resolved_at(moment: u64) -> Decision {
     Decision {
         status: Status::Resolved,
@@ -169,25 +193,104 @@ fn resolved_at(moment: u64) -> Decision {
 
 #[test]
 fn an_issue_nobody_touched_is_unresolved_and_not_regressed() {
-    let issue = Issue::of(counted(20), Decision::default());
+    let issue = Issue::of(counted(20), Decision::default(), History::default());
 
     assert_eq!(issue.decision.status, Status::Unresolved);
-    assert!(!issue.regressed);
+    assert_eq!(issue.regression, None);
+    assert_eq!(issue.introduced_in, None);
     assert_eq!(issue.decision.decided_by, None);
 }
 
 #[test]
 fn an_occurrence_after_a_resolution_is_a_regression_that_keeps_its_status() {
-    let regressed = Issue::of(counted(300), resolved_at(200));
-    let quiet = Issue::of(counted(100), resolved_at(200));
+    let regressed = Issue::of(counted(300), resolved_at(200), returned_in("2.0"));
+    let quiet = Issue::of(counted(100), resolved_at(200), returned_in("2.0"));
 
-    assert!(regressed.regressed);
+    assert_eq!(regressed.regression, Some(regression_in("2.0")));
     assert_eq!(
         regressed.decision.status,
         Status::Resolved,
         "a regression does not reopen the issue on its own"
     );
-    assert!(!quiet.regressed);
+    assert_eq!(quiet.regression, None);
+}
+
+#[test]
+fn a_return_without_a_known_version_is_still_a_regression() {
+    let issue = Issue::of(counted(300), resolved_at(200), History::default());
+
+    assert_eq!(issue.regression, Some(Regression { version: None }));
+}
+
+#[test]
+fn an_exception_spikes_when_it_at_least_doubles_and_reaches_ten() {
+    for (before, after, spiked) in [
+        (0, 9, false),
+        (0, 10, true),
+        (5, 10, true),
+        (6, 11, false),
+        (6, 12, true),
+        (100, 199, false),
+        (100, 200, true),
+        (u64::MAX, 10, false),
+    ] {
+        assert_eq!(
+            deploy("2.0", 100, before, after).spiked(),
+            spiked,
+            "{before} before, {after} after"
+        );
+    }
+}
+
+#[test]
+fn an_unresolved_issue_that_spikes_after_a_deploy_regressed_in_the_latest_one() {
+    let history = History {
+        introduced_in: Some("1.0".into()),
+        returned_in: None,
+        deploys: vec![
+            deploy("2.1", 200, 5, 40),
+            deploy("2.0", 100, 5, 40),
+            deploy("2.2", 300, 40, 41),
+        ],
+    };
+
+    let issue = Issue::of(counted(400), Decision::default(), history);
+
+    assert_eq!(issue.regression, Some(regression_in("2.1")));
+    assert_eq!(issue.introduced_in.as_deref(), Some("1.0"));
+}
+
+#[test]
+fn the_release_that_introduced_an_exception_did_not_regress_it() {
+    let history = History {
+        introduced_in: Some("2.0".into()),
+        returned_in: None,
+        deploys: vec![deploy("2.0", 100, 0, 40)],
+    };
+
+    let issue = Issue::of(counted(400), Decision::default(), history);
+
+    assert_eq!(issue.regression, None);
+    assert_eq!(issue.introduced_in.as_deref(), Some("2.0"));
+}
+
+#[test]
+fn a_spike_older_than_the_resolution_and_an_ignored_issue_are_not_regressions() {
+    let spiked = || History {
+        introduced_in: None,
+        returned_in: None,
+        deploys: vec![deploy("2.0", 100, 0, 40)],
+    };
+    let ignored = Decision {
+        status: Status::Ignored,
+        ..resolved_at(10)
+    };
+
+    assert_eq!(
+        Issue::of(counted(150), resolved_at(200), spiked()).regression,
+        None
+    );
+    assert_eq!(Issue::of(counted(150), ignored, spiked()).regression, None);
 }
 
 #[test]

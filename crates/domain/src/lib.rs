@@ -119,9 +119,10 @@ pub use infrastructure::{
     InfraFilter, InfraReader, Inventory, Resource, ResourceKind, ResourceStatus, SILENT_SECS,
 };
 pub use issue::{
-    BadFingerprint, Counted, Decision, EXCEPTION_EVENT, Fingerprint, Issue, IssueDecisions,
-    IssueError, IssueFilter, IssueReader, Issues, NewIssues, Occurrence, PRINT_BYTES, Recorded,
-    Status, fingerprint, normalise,
+    AroundDeploy, BadFingerprint, Counted, Decision, EXCEPTION_EVENT, Fingerprint, History, Issue,
+    IssueDecisions, IssueError, IssueFilter, IssueHistories, IssueReader, Issues, Lookback,
+    NewIssues, Occurrence, PRINT_BYTES, Recalled, Recorded, Regression, Status, fingerprint,
+    normalise,
 };
 pub use llm::{
     BadCallQuery, BadPrice, BadSpendQuery, BucketTotals, Call, CallCursor, CallPage, CallQuery,

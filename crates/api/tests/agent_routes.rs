@@ -15,12 +15,13 @@ use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, Action, Actor, AgentEnrolment, AgentId, AgentScope, AgentScopes, AgentToken,
     AgentTokens, Agents, ApiKey, ApiKeys, ApiSecret, Assigned, AuditEntry, AuditTrail, Counted,
-    Created, Delegation, Fingerprint, IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId,
-    KeyName, KeyScopes, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId,
-    ProjectName, Projects, ReadGrant, RegisteredAgent, Renamed, ServiceEdge, ServiceFilter,
-    ServiceSeries, ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span,
-    SpanCursor, SpanPage, SpanPages, SpanReader, StoreError, TeamId, TenantId, TokenRefusal,
-    TraceFilter, TraceId, TraceSummary, UnixSeconds, VerifiedToken, WhoamiError, Window,
+    Created, Delegation, Fingerprint, IssueFilter, IssueHistories, IssueReader, IssuedKey,
+    KeyExpiry, KeyId, KeyName, KeyScopes, Lookback, Membership, Memberships, NoPhotos, Occurrence,
+    OrgRole, Project, ProjectId, ProjectName, Projects, ReadGrant, Recalled, RegisteredAgent,
+    Renamed, ServiceEdge, ServiceFilter, ServiceSeries, ServiceSummary, Session, SessionError,
+    SessionStore, SessionToken, Span, SpanCursor, SpanPage, SpanPages, SpanReader, StoreError,
+    TeamId, TenantId, TokenRefusal, TraceFilter, TraceId, TraceSummary, UnixSeconds, VerifiedToken,
+    WhoamiError, Window,
 };
 use tower::ServiceExt;
 use uuid::Uuid;
@@ -318,6 +319,17 @@ impl ferristrace_domain::NewIssues for Looked {
         _service: Option<&str>,
         _window: ferristrace_domain::Window,
     ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+impl IssueHistories for Looked {
+    async fn histories(
+        &self,
+        _tenant: TenantId,
+        _of: &[Lookback],
+        _window: Window,
+    ) -> Result<Vec<Recalled>, StoreError> {
         Ok(Vec::new())
     }
 }

@@ -10,12 +10,13 @@ use ferristrace_application::testing::{Bearers, Inert, Untransacted};
 use ferristrace_application::{Adapters, Ferristrace, Ingestion, Stack};
 use ferristrace_domain::{
     AccountId, ApiKey, ApiKeys, ApiSecret, Assigned, Counted, Created, Fingerprint, IngestKey,
-    IssueDecisions, IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScope,
-    KeyScopes, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project, ProjectId,
-    ProjectName, Projects, ReadGrant, Recorded, Renamed, Scope, ServiceEdge, ServiceFilter,
-    ServiceSeries, ServiceSummary, Session, SessionError, SessionStore, SessionToken, Span,
-    SpanCursor, SpanPage, SpanPages, SpanReader, Status, StoreError, TeamId, TenantDirectory,
-    TenantId, TraceFilter, TraceId, TraceSummary, UnixSeconds, UnknownKey, WhoamiError, Window,
+    IssueDecisions, IssueFilter, IssueHistories, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName,
+    KeyScope, KeyScopes, Lookback, Membership, Memberships, NoPhotos, Occurrence, OrgRole, Project,
+    ProjectId, ProjectName, Projects, ReadGrant, Recalled, Recorded, Renamed, Scope, ServiceEdge,
+    ServiceFilter, ServiceSeries, ServiceSummary, Session, SessionError, SessionStore,
+    SessionToken, Span, SpanCursor, SpanPage, SpanPages, SpanReader, Status, StoreError, TeamId,
+    TenantDirectory, TenantId, TraceFilter, TraceId, TraceSummary, UnixSeconds, UnknownKey,
+    WhoamiError, Window,
 };
 use opentelemetry_proto::tonic::collector::trace::v1::ExportTraceServiceRequest;
 use prost::Message;
@@ -402,6 +403,17 @@ impl ferristrace_domain::NewIssues for Looked {
         _service: Option<&str>,
         _window: ferristrace_domain::Window,
     ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+impl IssueHistories for Looked {
+    async fn histories(
+        &self,
+        _tenant: TenantId,
+        _of: &[Lookback],
+        _window: Window,
+    ) -> Result<Vec<Recalled>, StoreError> {
         Ok(Vec::new())
     }
 }
