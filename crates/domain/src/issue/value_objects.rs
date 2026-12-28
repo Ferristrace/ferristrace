@@ -14,6 +14,10 @@ pub const PRINT_BYTES: usize = 16;
 
 const DEFAULT_LIMIT: u32 = 50;
 
+const SPIKE_EVENTS: u64 = 10;
+
+const SPIKE_RATIO: u64 = 2;
+
 pub(super) const MAX_LIMIT: u32 = 500;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -126,6 +130,46 @@ pub struct Recorded {
     pub project: ProjectId,
     pub print: Fingerprint,
     pub decision: Decision,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AroundDeploy {
+    pub version: Box<str>,
+    pub at_unix_nanos: u64,
+    pub before: u64,
+    pub after: u64,
+}
+
+impl AroundDeploy {
+    pub fn spiked(&self) -> bool {
+        self.after >= SPIKE_EVENTS && self.after >= self.before.saturating_mul(SPIKE_RATIO)
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct History {
+    pub introduced_in: Option<Box<str>>,
+    pub returned_in: Option<Box<str>>,
+    pub deploys: Vec<AroundDeploy>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lookback {
+    pub project: ProjectId,
+    pub print: Fingerprint,
+    pub returned_after_unix_nanos: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Recalled {
+    pub project: ProjectId,
+    pub print: Fingerprint,
+    pub history: History,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Regression {
+    pub version: Option<Box<str>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

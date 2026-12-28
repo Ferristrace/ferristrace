@@ -13,8 +13,8 @@ pub use entities::Issue;
 pub use errors::{BadFingerprint, IssueError};
 pub use fingerprint::{fingerprint, normalise};
 pub use issues::Issues;
-pub use ports::{IssueDecisions, IssueReader, NewIssues};
+pub use ports::{IssueDecisions, IssueHistories, IssueReader, NewIssues};
 pub use value_objects::{
-    Counted, Decision, EXCEPTION_EVENT, Fingerprint, IssueFilter, Occurrence, PRINT_BYTES,
-    Recorded, Status,
+    AroundDeploy, Counted, Decision, EXCEPTION_EVENT, Fingerprint, History, IssueFilter, Lookback,
+    Occurrence, PRINT_BYTES, Recalled, Recorded, Regression, Status,
 };

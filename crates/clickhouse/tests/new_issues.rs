@@ -8,8 +8,9 @@ use ferristrace_clickhouse::{
     BatchLimits, ClickhouseIssues, ClickhouseMigrator, ClickhouseReader, ClickhouseSink,
 };
 use ferristrace_domain::{
-    Counted, ExceptionSignal, Labels, NewIssues, ProjectId, Scope, Signal, SignalProbe, Span,
-    SpanEvent, SpanId, SpanKind, SpanSink, SpanStatus, TenantId, TraceId, Window,
+    Counted, ExceptionSignal, Fingerprint, Labels, NewIssues, ProjectId, Scope, Signal,
+    SignalProbe, Span, SpanEvent, SpanId, SpanKind, SpanSink, SpanStatus, TenantId, TraceId,
+    Window,
 };
 use ferristrace_infra::FixedClock;
 use uuid::Uuid;
@@ -277,6 +278,25 @@ async fn other_tenants_projects_and_services_are_not_counted() {
     assert!(nobody.is_empty());
 }
 
+async fn stored_before_the_migration(client: &Client, at: u64, kind: &str, message: &str) {
+    client
+        .query(
+            "INSERT INTO span_events (tenant_id, service_name, time, name, fingerprint, \
+             attributes, expire_at) \
+             SELECT ?, 'checkout', fromUnixTimestamp64Nano(?), 'exception', \
+             toFixedString(unhex(?), 16), map('exception.type', ?, 'exception.message', ?), \
+             toDateTime('2099-01-01 00:00:00')",
+        )
+        .bind(tenant(1).as_uuid())
+        .bind(i64::try_from(at).expect("a moment"))
+        .bind(Fingerprint::of("checkout", kind, message).to_string())
+        .bind(kind)
+        .bind(message)
+        .execute()
+        .await
+        .expect("an exception stored by an older version");
+}
+
 #[tokio::test]
 async fn groups_stored_before_the_migration_keep_their_first_sighting() {
     let Some(client) = database("ferristrace_new_issues_backfill").await else {
@@ -288,19 +308,16 @@ async fn groups_stored_before_the_migration_keep_their_first_sighting() {
         .down_to(BEFORE_MIGRATION)
         .await
         .expect("the migration reverts");
-    stored(
-        &client,
-        Scope::of(tenant(1)),
-        vec![
-            thrown(1, "checkout", T0 - AN_HOUR, "Old", "same"),
-            thrown(2, "checkout", T0, "Old", "same"),
-            thrown(3, "checkout", T0, "Fresh", "other"),
-        ],
-    )
-    .await;
+    for (at, kind, message) in [
+        (T0 - AN_HOUR, "Old", "same"),
+        (T0, "Old", "same"),
+        (T0, "Fresh", "other"),
+    ] {
+        stored_before_the_migration(&client, at, kind, message).await;
+    }
     assert_eq!(
         migrator.up().await.expect("the migration applies again"),
-        vec![13]
+        vec![13, 14]
     );
     stored(
         &client,

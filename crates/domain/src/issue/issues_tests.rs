@@ -2,8 +2,11 @@ use std::sync::Mutex;
 
 use super::errors::IssueError;
 use super::issues::Issues;
-use super::ports::{IssueDecisions, IssueReader};
-use super::value_objects::{Counted, Fingerprint, IssueFilter, Occurrence, Recorded, Status};
+use super::ports::{IssueDecisions, IssueHistories, IssueReader};
+use super::value_objects::{
+    Counted, Decision, Fingerprint, History, IssueFilter, Lookback, Occurrence, Recalled, Recorded,
+    Regression, Status,
+};
 use crate::access::key_ring_tests::{
     MINE, MemberOfMine, OURS, OneSession, Ring, THEIRS, a_project, an_org, scopes, token,
 };
@@ -23,6 +26,8 @@ const OTHER: u128 = 40;
 #[derive(Default)]
 struct Asked {
     projects: Mutex<Vec<Option<ProjectId>>>,
+    counted: Vec<Counted>,
+    lookbacks: Mutex<Vec<Lookback>>,
 }
 
 impl Asked {
@@ -38,7 +43,7 @@ impl IssueReader for &Asked {
         filter: &IssueFilter,
     ) -> Result<Vec<Counted>, StoreError> {
         self.projects.lock().expect("the lock").push(filter.project);
-        Ok(Vec::new())
+        Ok(self.counted.clone())
     }
 
     async fn occurrences(
@@ -54,14 +59,38 @@ impl IssueReader for &Asked {
     }
 }
 
-struct NoDecisions;
+impl IssueHistories for &Asked {
+    async fn histories(
+        &self,
+        _tenant: TenantId,
+        of: &[Lookback],
+        _window: Window,
+    ) -> Result<Vec<Recalled>, StoreError> {
+        self.lookbacks.lock().expect("the lock").extend(of);
+        Ok(of
+            .iter()
+            .rev()
+            .map(|asked| Recalled {
+                project: asked.project,
+                print: asked.print,
+                history: History {
+                    introduced_in: Some(format!("1.{}", asked.print.as_bytes()[0]).into()),
+                    returned_in: asked.returned_after_unix_nanos.map(|_| "2.0".into()),
+                    deploys: Vec::new(),
+                },
+            })
+            .collect())
+    }
+}
+
+struct NoDecisions(Vec<Recorded>);
 
 impl IssueDecisions for NoDecisions {
     async fn read_many(
         &self,
         _of: &[(ProjectId, Fingerprint)],
     ) -> Result<Vec<Recorded>, StoreError> {
-        Ok(Vec::new())
+        Ok(self.0.clone())
     }
 
     async fn decide(
@@ -110,7 +139,7 @@ fn noting<'a>(
     Issues::new(
         Readers::new(Whoami::new(OneSession, MemberOfMine(OrgRole::Member)), keys),
         asked,
-        NoDecisions,
+        NoDecisions(Vec::new()),
         notebook.clone(),
         Still,
     )
@@ -318,4 +347,87 @@ async fn a_refused_decision_records_nothing() {
 
     assert_eq!(refused, Err(IssueError::NotYours));
     assert!(notebook.entries().is_empty());
+}
+
+fn seen_until(seed: u8, last_seen_unix_nanos: u64) -> Counted {
+    Counted {
+        project: a_project(OURS),
+        print: Fingerprint::new([seed; 16]),
+        exception_type: "Boom".into(),
+        message: "it broke".into(),
+        service: "checkout".into(),
+        count: 1,
+        first_seen_unix_nanos: 1,
+        last_seen_unix_nanos,
+    }
+}
+
+fn resolved(seed: u8, decided_at_unix_nanos: u64) -> Recorded {
+    Recorded {
+        project: a_project(OURS),
+        print: Fingerprint::new([seed; 16]),
+        decision: Decision {
+            status: Status::Resolved,
+            owner: None,
+            decided_at_unix_nanos,
+            decided_by: None,
+        },
+    }
+}
+
+#[tokio::test]
+async fn each_issue_gets_its_own_history_and_only_a_returned_one_is_looked_up_after_its_resolution()
+{
+    let keys = Ring::default();
+    let asked = Asked {
+        counted: vec![seen_until(1, 50), seen_until(2, 50), seen_until(3, 50)],
+        ..Asked::default()
+    };
+    let issues = Issues::new(
+        Readers::new(
+            Whoami::new(OneSession, MemberOfMine(OrgRole::Member)),
+            &keys,
+        ),
+        &asked,
+        NoDecisions(vec![resolved(2, 40), resolved(3, 60)]),
+        Notebook::default(),
+        Still,
+    );
+
+    let listed = issues
+        .list(
+            &Reader::Session(token()),
+            an_org(MINE),
+            &IssueFilter::over(a_window()),
+        )
+        .await
+        .expect("a member lists");
+
+    let introduced: Vec<Option<&str>> = listed
+        .iter()
+        .map(|issue| issue.introduced_in.as_deref())
+        .collect();
+    let regressions: Vec<Option<Regression>> = listed
+        .iter()
+        .map(|issue| issue.regression.clone())
+        .collect();
+    let since: Vec<Option<u64>> = asked
+        .lookbacks
+        .lock()
+        .expect("the lock")
+        .iter()
+        .map(|asked| asked.returned_after_unix_nanos)
+        .collect();
+    assert_eq!(introduced, vec![Some("1.1"), Some("1.2"), Some("1.3")]);
+    assert_eq!(
+        regressions,
+        vec![
+            None,
+            Some(Regression {
+                version: Some("2.0".into())
+            }),
+            None
+        ]
+    );
+    assert_eq!(since, vec![None, Some(40), None]);
 }

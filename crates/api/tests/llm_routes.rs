@@ -12,11 +12,12 @@ use ferristrace_application::{Adapters, Ferristrace, Stack};
 use ferristrace_domain::{
     AccountId, Action, ApiKey, ApiKeys, ApiSecret, BucketTotals, Call, CallCursor, CallPage,
     CallQuery, Counted, Deploy, DeployFeed, Deployed, Fingerprint, GroupBy, GroupLatency,
-    IssueFilter, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScopes, LlmReader,
-    Membership, Memberships, NoPhotos, Occurrence, OrgRole, PricedCall, ProjectId, PromptMarker,
-    ReadGrant, Release, ReleaseDetail, ReleaseFilter, ReleaseReader, SeenModel, Session,
-    SessionError, SessionStore, SessionToken, SpanId, SpendQuery, SpendRead, StoreError,
-    TargetKind, TenantId, TraceId, UnixSeconds, WhoamiError, Window,
+    IssueFilter, IssueHistories, IssueReader, IssuedKey, KeyExpiry, KeyId, KeyName, KeyScopes,
+    LlmReader, Lookback, Membership, Memberships, NoPhotos, Occurrence, OrgRole, PricedCall,
+    ProjectId, PromptMarker, ReadGrant, Recalled, Release, ReleaseDetail, ReleaseFilter,
+    ReleaseReader, SeenModel, Session, SessionError, SessionStore, SessionToken, SpanId,
+    SpendQuery, SpendRead, StoreError, TargetKind, TenantId, TraceId, UnixSeconds, WhoamiError,
+    Window,
 };
 use ferristrace_infra::FixedClock;
 use serde_json::{Value, json};
@@ -302,6 +303,17 @@ impl ferristrace_domain::NewIssues for Store {
         _service: Option<&str>,
         _window: ferristrace_domain::Window,
     ) -> Result<Vec<ferristrace_domain::Counted>, ferristrace_domain::StoreError> {
+        Ok(Vec::new())
+    }
+}
+
+impl IssueHistories for Store {
+    async fn histories(
+        &self,
+        _tenant: TenantId,
+        _of: &[Lookback],
+        _window: Window,
+    ) -> Result<Vec<Recalled>, StoreError> {
         Ok(Vec::new())
     }
 }

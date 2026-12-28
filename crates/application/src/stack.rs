@@ -1,9 +1,9 @@
 use ferristrace_domain::{
     AckKey, AgentTokens, AlertMailer, BillingGateway, Clock, ClusterReader, CulpritReader,
-    DeployFeed, ESCALATE_AFTER_SECS, InfraReader, IssueReader, LinkKey, LlmReader, LogReader,
-    LogSink, MetricReader, MetricSink, NewIssues, Photos, PlacementReader, Pusher, QuotaPolicy,
-    ReleaseReader, ServicePulse, SpanPages, SpanReader, SpanSink, StatusMailer, TenantDirectory,
-    UsageMeter, UsageReader, UserTokens, WebhookSender,
+    DeployFeed, ESCALATE_AFTER_SECS, InfraReader, IssueHistories, IssueReader, LinkKey, LlmReader,
+    LogReader, LogSink, MetricReader, MetricSink, NewIssues, Photos, PlacementReader, Pusher,
+    QuotaPolicy, ReleaseReader, ServicePulse, SpanPages, SpanReader, SpanSink, StatusMailer,
+    TenantDirectory, UsageMeter, UsageReader, UserTokens, WebhookSender,
 };
 
 use ferristrace_domain::telemetry::{Allowances, PriceList};
@@ -25,6 +25,7 @@ pub trait Stack: Send + Sync + 'static {
         + Sync
         + 'static;
     type IssueStore: IssueReader
+        + IssueHistories
         + NewIssues
         + ReleaseReader
         + LlmReader
