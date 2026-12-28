@@ -50,7 +50,7 @@ them under `secrets.*`. Each entry is `{name, key}`.
 | `networkPolicy.*` | disabled | Ingress on 4317/4318, optional `ingressFrom` peers |
 | `config.logLevel`, `config.afterSignIn`, `config.webRoot` | `info`, `/`, `""` | Server settings |
 | `config.spans.*` | `http://clickhouse:8123`, `ferristrace`, `ferristrace`, 30 days | ClickHouse |
-| `config.oidc.issuer`, `config.oidc.clientId` | empty | Sign-in (`config.oidc.enabled`). `clientId` is the FerrisKey public web client: code flow with PKCE, no secret, redirect URI the app origin with a trailing slash, web origin the app origin. The server holds no client secret and verifies the bearer the web sends |
+| `config.oidc.issuer`, `config.oidc.clientId` | empty | Sign-in (`config.oidc.enabled`). `clientId` is the FerrisKey public web client: code flow with PKCE, no secret, redirect and post-logout redirect URIs the app origin plus `FERRISTRACE_BASE_PATH` (set through `extraEnv`, `/` by default) with a trailing slash, web origin the app origin alone. The server holds no client secret and verifies the bearer the web sends |
 | `config.mail.*`, `config.objects.*` | disabled | Optional integrations |
 | `config.agents.issuer`, `config.agents.audience` | empty | Issuer and required audience of the access tokens AI agents present; agents stay off without the audience (`FERRISTRACE_AGENTS__*`) |
 | `secrets.*` | see above | Existing Secrets, by name and key |

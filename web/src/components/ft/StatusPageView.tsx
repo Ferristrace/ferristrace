@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Logo } from './Logo'
 import { OVERALL_WORDS, STATUS_WORDS, UPTIME_DAYS, publicAgenda, uptimeLabel, type PublicIncident, type PublicMaintenance, type PublicStatus, type ShownStatus } from '@/data/status-page'
+import { served } from '@/lib/base'
 import { cn } from '@/lib/utils'
 
 const DAY_MS = 86_400_000
@@ -304,7 +305,7 @@ function IncidentCard({ incident }: { incident: PublicIncident }) {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={resolved ? 'success' : 'warning'}>{capital(incident.status)}</Badge>
           <span className="text-control text-muted-foreground">Since {when(incident.opened_ms)}{incident.resolved_ms !== null ? ` · resolved ${when(incident.resolved_ms)}` : ''}</span>
-          {incident.postmortem_url ? <a className="ml-auto inline-flex items-center gap-1 text-control" href={incident.postmortem_url}><FileText className="size-3.5" aria-hidden />Postmortem</a> : null}
+          {incident.postmortem_url ? <a className="ml-auto inline-flex items-center gap-1 text-control" href={served(incident.postmortem_url)}><FileText className="size-3.5" aria-hidden />Postmortem</a> : null}
         </div>
         <h2 className="text-heading">{incident.title}</h2>
       </div>

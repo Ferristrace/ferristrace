@@ -357,8 +357,10 @@ and the web cannot sign in with it. Either:
 The server no longer reads `FERRISTRACE_OIDC__CLIENT_SECRET`,
 `FERRISTRACE_OIDC__REDIRECT_URI` or `FERRISTRACE_COOKIE_SECURE`; remove them
 from `.env`. On a deployment with its own FerrisKey, make `CLIENT_ID` a
-public client whose redirect uri is the app origin with a trailing slash
-(`https://ferristrace.example.com/`) and whose web origin is the app origin.
+public client whose redirect and post-logout redirect uris are the app origin
+plus `FERRISTRACE_BASE_PATH`, with a trailing slash
+(`https://ferristrace.example.com/`, or `https://example.com/observability/`
+under a prefix), and whose web origin is the app origin alone.
 
 ## Signing in with an identity provider instead
 
@@ -366,8 +368,9 @@ The previous section is what the bundled FerrisKey already does for you.
 Set the OIDC block in `.env` instead to point at a different provider, or
 at a FerrisKey running somewhere else, and it wins over what
 `ferriskey-init` wrote. The client is public: code flow with PKCE, no
-secret, its redirect uri the app origin with a trailing slash and its web
-origin the app origin. Before you do, check that realm's client does not
+secret, its redirect and post-logout redirect uris the app origin plus
+`FERRISTRACE_BASE_PATH` with a trailing slash, and its web origin the app
+origin alone. Before you do, check that realm's client does not
 assert `email_verified` for an address it has not actually verified:
 FerrisTrace trusts that claim to decide whether an unlinked identity may
 adopt an existing account by address, and has no way to check it itself.
