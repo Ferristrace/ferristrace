@@ -121,6 +121,8 @@ struct Rendered {
     exception_type: String,
     message: String,
     stacktrace: Option<String>,
+    version: Option<String>,
+    revision: Option<String>,
 }
 
 impl From<Occurrence> for Rendered {
@@ -133,6 +135,8 @@ impl From<Occurrence> for Rendered {
             exception_type: occurrence.exception_type.into(),
             message: occurrence.message.into(),
             stacktrace: occurrence.stacktrace.map(Into::into),
+            version: occurrence.version.map(Into::into),
+            revision: occurrence.revision.map(Into::into),
         }
     }
 }
@@ -332,11 +336,12 @@ impl IntoResponse for IssueRefused {
 #[cfg(test)]
 mod tests {
     use ferristrace_domain::{
-        AroundDeploy, Counted, Decision, Fingerprint, History, Issue, ProjectId,
+        AroundDeploy, Counted, Decision, Fingerprint, History, Issue, Occurrence, ProjectId,
+        SpanId, TraceId,
     };
     use uuid::Uuid;
 
-    use super::Listed;
+    use super::{Listed, Rendered};
 
     fn listed(history: History) -> serde_json::Value {
         let counted = Counted {
@@ -373,6 +378,32 @@ mod tests {
         assert_eq!(body["introduced_in"], "1.0");
         assert_eq!(body["regressed"], true);
         assert_eq!(body["regressed_in"], "2.0");
+    }
+
+    #[test]
+    fn an_occurrence_names_the_version_and_the_commit_it_ran_from() {
+        let seen = |version: Option<&str>, revision: Option<&str>| {
+            serde_json::to_value(Rendered::from(Occurrence {
+                service: "checkout".into(),
+                exception_type: "Boom".into(),
+                message: "it broke".into(),
+                stacktrace: None,
+                version: version.map(Into::into),
+                revision: revision.map(Into::into),
+                trace_id: TraceId::try_from([7; 16].as_slice()).expect("a trace id"),
+                span_id: SpanId::try_from([3; 8].as_slice()).expect("a span id"),
+                time_unix_nanos: 1,
+            }))
+            .expect("json")
+        };
+
+        let told = seen(Some("1.4.0"), Some("9d59409"));
+        assert_eq!(told["version"], "1.4.0");
+        assert_eq!(told["revision"], "9d59409");
+
+        let silent = seen(None, None);
+        assert!(silent["version"].is_null());
+        assert!(silent["revision"].is_null());
     }
 
     #[test]

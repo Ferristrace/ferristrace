@@ -16,6 +16,8 @@ fn an_occurrence(service: &str, kind: &str, message: &str) -> Occurrence {
         exception_type: kind.into(),
         message: message.into(),
         stacktrace: None,
+        version: None,
+        revision: None,
         trace_id: TraceId::try_from([7u8; 16].as_slice()).expect("a trace id"),
         span_id: SpanId::try_from([3u8; 8].as_slice()).expect("a span id"),
         time_unix_nanos: 1,

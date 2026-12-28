@@ -39,14 +39,24 @@ Decisions
   D1  A service uses its own link, else the default link of its project.
   D2  A frame opens at `vcs.ref.head.revision` of the span, else at
       `service.version` when it is a commit hash, else at the tag made of
-      the tag prefix and the version.
-  D3  A frame is a link to the forge. FerrisTrace fetches no source.
+      the tag prefix and the version. A version that already starts with the
+      prefix is the tag. A span that names neither opens nothing.
+  D3  A frame is a link to the forge. FerrisTrace fetches no source, so it
+      does not know whether the file exists at that commit.
   D4  GitHub is called as a GitHub App, GitLab with an access token.
   D5  Any member files an issue. The entry goes to the audit log.
+  D6  The commit is copied from the span to its exception event at ingest, in
+      `span_events.service_revision`, as the version is.
+  D7  A path in the runtime root opens under the source root. A relative path
+      opens under the source root as it is. Java, Kotlin and Go modules name
+      code by package: they open only when the runtime root is a package, like
+      `com/acme`. A dependency, built output and a hidden folder stay text.
 
 Out of scope
   - Showing source in FerrisTrace, source maps.
   - Following the state of a filed issue.
+  - Frames on the trace page: a span is read without its project, and a trace
+    can cross two of them. They stay text.
   - Source links in the organisation export and in the MCP tools.
 
 Parts, one pull request each
@@ -67,6 +77,17 @@ Acceptance, part 1
   @spec-source-6  A member who is not an administrator changes nothing.
   @spec-source-7  Linking and unlinking are in the audit log.
 
+Acceptance, part 2
+  @spec-source-8   A frame of Node, Python, Go, Rust, Ruby, PHP, .NET or Java
+                   opens its file at its line, on GitHub and on GitLab.
+  @spec-source-9   A frame outside the runtime root, of a dependency or of the
+                   runtime itself stays text.
+  @spec-source-10  The text of the stack trace is shown unchanged, linked or
+                   not.
+  @spec-source-11  The page says where frames open, or why none does.
+  @spec-source-12  An occurrence names the version and the commit of its span,
+                   and nothing when the span says nothing.
+
 Frozen contracts
   GET    /api/orgs/{org}/projects/{project}/source-links
   PUT    same path, body
@@ -74,6 +95,7 @@ Frozen contracts
           tag_prefix, runtime_root, source_root}
   DELETE same path, ?service= for a service, no query for the default
   Every answer: {links: [the body of PUT]}
+  An occurrence of an issue gains version: string|null, revision: string|null
 
 Verify (exit)
   cargo fmt --all --check

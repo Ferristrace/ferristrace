@@ -12,6 +12,7 @@ use uuid::Uuid;
 const HTTP_STATUS_CODE: &str = "http.response.status_code";
 const HTTP_STATUS_CODE_WAS: &str = "http.status_code";
 const SERVICE_VERSION: &str = "service.version";
+const SERVICE_REVISION: &str = "vcs.ref.head.revision";
 
 pub(crate) const EXCEPTION_TYPE: &str = "exception.type";
 pub(crate) const EXCEPTION_MESSAGE: &str = "exception.message";
@@ -125,6 +126,7 @@ pub(crate) struct EventRow<'a> {
     pub(crate) span_id: [u8; 8],
     pub(crate) name: &'a str,
     pub(crate) service_version: &'a str,
+    pub(crate) service_revision: &'a str,
     pub(crate) fingerprint: [u8; PRINT_BYTES],
     pub(crate) attributes: BTreeMap<&'a str, &'a str>,
     pub(crate) expire_at: u32,
@@ -145,11 +147,8 @@ impl<'a> EventRow<'a> {
             trace_id: *span.trace_id.as_bytes(),
             span_id: *span.span_id.as_bytes(),
             name: &event.name,
-            service_version: span
-                .attributes
-                .get(SERVICE_VERSION)
-                .map(|value| &**value)
-                .unwrap_or_default(),
+            service_version: stated(span, SERVICE_VERSION),
+            service_revision: stated(span, SERVICE_REVISION),
             fingerprint: print_of(span, event),
             attributes: event
                 .attributes
@@ -245,6 +244,13 @@ fn print_of(span: &Span, event: &SpanEvent) -> [u8; PRINT_BYTES] {
         said(event, EXCEPTION_MESSAGE),
     )
     .as_bytes()
+}
+
+fn stated<'a>(span: &'a Span, key: &str) -> &'a str {
+    span.attributes
+        .get(key)
+        .map(|value| &**value)
+        .unwrap_or_default()
 }
 
 pub(crate) fn said<'a>(event: &'a SpanEvent, key: &str) -> &'a str {

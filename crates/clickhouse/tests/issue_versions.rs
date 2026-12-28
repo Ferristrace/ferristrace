@@ -329,7 +329,7 @@ async fn an_exception_older_than_the_migration_never_claims_the_next_release() {
 
     let found = history(&client, lookback(None), a_day_around_t0()).await;
 
-    assert_eq!(reverted, vec![14]);
-    assert_eq!(applied, vec![14]);
+    assert_eq!(reverted, vec![15, 14]);
+    assert_eq!(applied, vec![14, 15]);
     assert_eq!(found.introduced_in, None);
 }
