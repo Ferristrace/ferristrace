@@ -66,3 +66,12 @@ test('@spec-worker-scope activation clears only the stale caches of FerrisTrace'
 
   assert.deepEqual(app.deleted, ['ferristrace-shell-v2'])
 })
+
+test('@spec-worker-scope the offline page needs no other file', async () => {
+  const page = await readFile(new URL('../public/offline.html', import.meta.url), 'utf8')
+  const loaded = [...page.matchAll(/\b(?:src|href)="([^"]*)"/g)].map(([, target]) => target)
+
+  assert.equal(loaded.length, 1)
+  assert.match(loaded[0], /^data:image\/png;base64,/)
+  assert.doesNotMatch(page, /url\(/)
+})

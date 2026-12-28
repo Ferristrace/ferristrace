@@ -5,12 +5,11 @@ const BASE = new URL('./', self.location.href).pathname
 const OFFLINE = `${BASE}offline.html`
 const APP = `${BASE}index.html`
 const ICON = `${BASE}icon-192.png`
-const KEPT = [OFFLINE, ICON]
 const STORED_AT = 'x-ferristrace-stored-at'
 const KEPT_DATA = /^(auth\/me$|api\/orgs\/[^/]+\/(incidents|members|pages)(\/|$))/
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(KEPT)).then(() => self.skipWaiting()))
+  event.waitUntil(caches.open(SHELL).then((cache) => cache.add(OFFLINE)).then(() => self.skipWaiting()))
 })
 
 self.addEventListener('activate', (event) => {
