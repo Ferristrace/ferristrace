@@ -8,10 +8,12 @@ import { Card, CardHeader, CardKind, CardTitle } from '@/components/ui/card'
 import { NativeSelect } from '@/components/ui/input'
 import { Alert, Skeleton, Table, Td, Th, Tr, SortTh } from '@/components/ui/misc'
 import { ServiceDot } from '@/components/ft/bits'
+import { StackTrace, whereFramesOpen } from '@/components/ft/StackTrace'
 import { because } from '@/auth/client'
 import { useMembers } from '@/data/members'
 import { nameOf } from '@/data/profile'
 import { releasePath } from '@/data/releases'
+import { useSourceLinks } from '@/data/source'
 import {
   RANGES,
   shortPrint,
@@ -22,6 +24,7 @@ import {
   type IssueStatus,
 } from '@/data/issues'
 import { stamp } from '@/lib/format'
+import { linkOf, traced } from '@/lib/frames'
 import { regressedLabel } from '@/lib/regression'
 import { sorted, toggled, type Sorting } from '@/lib/sorting'
 import { cn } from '@/lib/utils'
@@ -70,6 +73,9 @@ function Known({
   const decide = useDecide()
   const { occurrences, asking } = useOccurrences(issue, rangeMs)
   const latest = occurrences[0]
+  const { links } = useSourceLinks(issue.project)
+  const link = linkOf(links ?? [], issue.service)
+  const lines = latest?.stacktrace ? traced(latest.stacktrace, link, latest) : []
   const regressed = regressedLabel(issue)
   const [sorting, setSorting] = useState<Sorting<OccurrenceKey> | null>(null)
   const listed = sorted(occurrences, sorting, occurrenceValue)
@@ -165,18 +171,16 @@ function Known({
       </div>
       <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex min-w-0 flex-col gap-3 max-lg:order-2">
-          {latest?.stacktrace ? (
+          {latest && lines.length ? (
             <Card className="overflow-hidden">
               <CardHeader>
-                <CardTitle className="flex-1">Stack trace</CardTitle>
-                <span className="text-caption text-muted-foreground">as the sdk sent it</span>
+                <CardTitle className="shrink-0">Stack trace</CardTitle>
+                <span className="min-w-0 flex-1 text-right text-caption text-muted-foreground [overflow-wrap:anywhere]">{whereFramesOpen(lines, link, latest)}</span>
               </CardHeader>
               <div className="border-b border-border-subtle bg-destructive-subtle px-4 py-2.5 font-mono text-control text-destructive-text">
                 {latest.exception_type}: {latest.message}
               </div>
-              <pre className="m-3 overflow-x-auto rounded-md border bg-background p-3 font-mono text-[12px] leading-5">
-                {latest.stacktrace}
-              </pre>
+              <StackTrace lines={lines} className="m-3 overflow-x-auto rounded-md border bg-background p-3 font-mono text-[12px] leading-5" />
             </Card>
           ) : null}
           <Card className="overflow-hidden">
@@ -284,7 +288,8 @@ function Known({
       </div>
       <p className="m-0 text-caption text-muted-foreground">
         The stack trace is the string the sdk recorded on the exception. FerrisTrace holds no source
-        and no source maps, so there is no code to show around a frame. Resolving an issue keeps its
+        and no source maps: a frame opens its file in the repository linked in Settings, Project,
+        Source code, and stays text when its path is outside the linked folder. Resolving an issue keeps its
         owner; an occurrence after that marks it Regressed without reopening it. An unresolved issue
         is marked Regressed when a release at least doubles it, with 10 events or more, in the hour
         after its deploy. Versions come from service.version on the span that threw.

@@ -37,6 +37,8 @@ const OCCURRENCES: &str = "SELECT \
      attributes['exception.type'] AS exception_type, \
      attributes['exception.message'] AS message, \
      attributes['exception.stacktrace'] AS stacktrace, \
+     toString(service_version) AS version, \
+     toString(service_revision) AS revision, \
      lower(hex(trace_id)) AS trace_id, \
      lower(hex(span_id)) AS span_id, \
      toUnixTimestamp64Nano(time) AS time \
@@ -83,6 +85,8 @@ struct OccurrenceRow {
     exception_type: String,
     message: String,
     stacktrace: String,
+    version: String,
+    revision: String,
     trace_id: String,
     span_id: String,
     time: i64,
@@ -161,14 +165,18 @@ fn read_counted(row: CountedRow) -> Result<Counted, StoreError> {
     })
 }
 
+fn stated(held: String) -> Option<Box<str>> {
+    Some(held).filter(|held| !held.is_empty()).map(Into::into)
+}
+
 fn read_occurrence(row: OccurrenceRow) -> Result<Occurrence, StoreError> {
     Ok(Occurrence {
         service: row.service.into(),
         exception_type: row.exception_type.into(),
         message: row.message.into(),
-        stacktrace: Some(row.stacktrace)
-            .filter(|held| !held.is_empty())
-            .map(Into::into),
+        stacktrace: stated(row.stacktrace),
+        version: stated(row.version),
+        revision: stated(row.revision),
         trace_id: a_trace(&row.trace_id)?,
         span_id: a_span(&row.span_id)?,
         time_unix_nanos: unsigned(row.time),

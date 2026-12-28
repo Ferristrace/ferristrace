@@ -317,7 +317,7 @@ async fn groups_stored_before_the_migration_keep_their_first_sighting() {
     }
     assert_eq!(
         migrator.up().await.expect("the migration applies again"),
-        vec![13, 14]
+        vec![13, 14, 15]
     );
     stored(
         &client,

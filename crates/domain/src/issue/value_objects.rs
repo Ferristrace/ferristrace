@@ -67,6 +67,8 @@ pub struct Occurrence {
     pub exception_type: Box<str>,
     pub message: Box<str>,
     pub stacktrace: Option<Box<str>>,
+    pub version: Option<Box<str>>,
+    pub revision: Option<Box<str>>,
     pub trace_id: TraceId,
     pub span_id: SpanId,
     pub time_unix_nanos: u64,

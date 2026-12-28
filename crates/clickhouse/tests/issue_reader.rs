@@ -451,6 +451,54 @@ async fn occurrences_answer_trace_ids_newest_first() {
 }
 
 #[tokio::test]
+async fn an_occurrence_names_the_version_and_the_commit_its_span_ran_from() {
+    let Some(client) = prepared("ferristrace_issues_revision").await else {
+        return;
+    };
+    let mut told = thrown(1, "checkout", vec![an_exception(T0, "DbError", "refused")]);
+    told.attributes = BTreeMap::from([
+        ("service.version".into(), "1.4.0".into()),
+        (
+            "vcs.ref.head.revision".into(),
+            "9d59409acf479dfa0df1aa568182e43e43df8bbe".into(),
+        ),
+    ]);
+    let silent = thrown(
+        2,
+        "checkout",
+        vec![an_exception(T0 + A_SECOND, "DbError", "refused")],
+    );
+    stored(
+        &client,
+        Scope::of(tenant(1)).in_project(Some(project(10))),
+        vec![told, silent],
+    )
+    .await;
+    let print = Fingerprint::of("checkout", "DbError", "refused");
+
+    let occurrences = ClickhouseIssues::new(client)
+        .occurrences(tenant(1), project(10), print, around_t0(), 10)
+        .await
+        .expect("the occurrences are read");
+
+    let ran_from: Vec<_> = occurrences
+        .iter()
+        .map(|seen| (seen.version.as_deref(), seen.revision.as_deref()))
+        .collect();
+    assert_eq!(
+        ran_from,
+        vec![
+            (None, None),
+            (
+                Some("1.4.0"),
+                Some("9d59409acf479dfa0df1aa568182e43e43df8bbe")
+            ),
+        ],
+        "newest first, and a span that says nothing names nothing"
+    );
+}
+
+#[tokio::test]
 async fn the_list_narrows_by_service_text_and_print() {
     let Some(client) = prepared("ferristrace_issues_filtered").await else {
         return;

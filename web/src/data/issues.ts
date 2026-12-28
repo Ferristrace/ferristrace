@@ -31,6 +31,8 @@ export type Occurrence = {
   exception_type: string
   message: string
   stacktrace: string | null
+  version: string | null
+  revision: string | null
 }
 
 export const RANGES: [string, number][] = [
