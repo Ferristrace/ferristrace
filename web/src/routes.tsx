@@ -58,6 +58,7 @@ import { Billing } from '@/pages/settings/Billing'
 import { ProjectGeneral } from '@/pages/settings/ProjectGeneral'
 import { ProjectAlerts } from '@/pages/settings/ProjectAlerts'
 import { ProjectApiKeys } from '@/pages/settings/ProjectApiKeys'
+import { ProjectSource } from '@/pages/settings/ProjectSource'
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -166,6 +167,7 @@ const settingsChildren = [
   createRoute({ getParentRoute: () => settingsRoute, path: 'project/general', component: ProjectGeneral, staticData: real }),
   createRoute({ getParentRoute: () => settingsRoute, path: 'project/alerts', component: ProjectAlerts, staticData: real }),
   createRoute({ getParentRoute: () => settingsRoute, path: 'project/api-keys', component: ProjectApiKeys, staticData: real }),
+  createRoute({ getParentRoute: () => settingsRoute, path: 'project/source', component: ProjectSource, staticData: real }),
 ]
 
 const routeTree = rootRoute.addChildren([
