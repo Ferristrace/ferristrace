@@ -223,7 +223,7 @@ function LinkForm({ form, busy, taken, onChange, onCancel, onSubmit }: {
         </Field>
       </div>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Folder in stack traces" htmlFor="ps-r" hint="Where the code runs, like /app. Blank if paths are already relative.">
+        <Field label="Folder in stack traces" htmlFor="ps-r" hint="Where the code runs, like /app. For Java, the package, like com/acme. Blank if paths are already relative.">
           <Input id="ps-r" mono value={link.runtime_root} onChange={(event) => set({ runtime_root: event.target.value })} />
         </Field>
         <Field label="Folder in the repository" htmlFor="ps-o" hint="Where the same code lives, like services/api. Blank for the root.">
