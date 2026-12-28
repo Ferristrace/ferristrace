@@ -21,7 +21,7 @@ required-features = ["policies"]
 policies = ["dep:cedar-policy"]
 
 [dependencies]
-cedar-policy = { version = "=4.15.0", optional = true }
+cedar-policy = { version = "=4.16.0", optional = true }
 ferristrace-mcp-args.workspace = true
 anyhow.workspace = true
 axum.workspace = true
