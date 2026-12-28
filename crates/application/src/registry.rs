@@ -6,8 +6,8 @@ use ferristrace_domain::{
     DashboardStore, DeployMarks, Devices, DigestBook, ExplorerViews, ExportSource, InboxStore,
     IncidentAttachments, IncidentOutbox, IncidentTimeline, Incidents, IssueDecisions, KeyExpiries,
     Memberships, ModelPrices as ModelPriceBook, NotificationSettings, Orgs, Pages, Postmortems,
-    Projects, Roll, Schedules, SessionStore, SessionSwitch, Squads, StatusOutbox, StatusPages,
-    StatusSubscribers, UsageHistory,
+    Projects, Roll, Schedules, SessionStore, SessionSwitch, SourceLinks, Squads, StatusOutbox,
+    StatusPages, StatusSubscribers, UsageHistory,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,6 +99,8 @@ pub mod domain {
     pub struct Schedules;
     #[derive(Debug)]
     pub struct Sessions;
+    #[derive(Debug)]
+    pub struct SourceLinks;
     #[derive(Debug)]
     pub struct StatusOutbox;
     #[derive(Debug)]
@@ -208,6 +210,16 @@ pub trait CatalogueRepos:
 
 impl<R> CatalogueRepos for R where
     R: StandingRepos + RecordingRepos + RepoFor<domain::Projects, Repo: Projects>
+{
+}
+
+pub trait SourceRepos:
+    StandingRepos + RecordingRepos + RepoFor<domain::SourceLinks, Repo: SourceLinks>
+{
+}
+
+impl<R> SourceRepos for R where
+    R: StandingRepos + RecordingRepos + RepoFor<domain::SourceLinks, Repo: SourceLinks>
 {
 }
 
@@ -445,6 +457,7 @@ pub trait Repositories:
     + AgentRepos
     + OrgRepos
     + CatalogueRepos
+    + SourceRepos
     + RosterRepos
     + TeamRepos
     + ViewRepos
@@ -472,6 +485,7 @@ impl<R> Repositories for R where
         + AgentRepos
         + OrgRepos
         + CatalogueRepos
+        + SourceRepos
         + RosterRepos
         + TeamRepos
         + ViewRepos

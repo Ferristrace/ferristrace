@@ -7,7 +7,8 @@ use ferristrace_api::{
     export_router, inbox_router, incident_router, infra_router, issue_router, key_router,
     llm_router, log_router, mark_routes, mcp_router, me_router, methods_router, metric_router,
     oncall_router, org_router, postmortem_router, push_router, release_router, roster_router,
-    site_router, status_router, team_router, usage_router, view_router, workspace_router,
+    site_router, source_router, status_router, team_router, usage_router, view_router,
+    workspace_router,
 };
 
 use ferristrace_clickhouse::ClickhousePanelReader;
@@ -34,6 +35,7 @@ pub(crate) fn control_routes(
             .merge(explore_routes(state, held.explore))
             .merge(issue_routes(state, held.issues))
             .merge(catalogue_routes(state))
+            .merge(source_routes(state))
             .merge(key_routes(state))
             .merge(org_routes(state))
             .merge(audit_routes(state))
@@ -108,6 +110,10 @@ fn issue_routes(state: Option<&State>, held: bool) -> Router {
 
 fn catalogue_routes(state: Option<&State>) -> Router {
     state.map_or_else(Router::new, |state| catalogue_router(state.clone()))
+}
+
+fn source_routes(state: Option<&State>) -> Router {
+    state.map_or_else(Router::new, |state| source_router(state.clone()))
 }
 
 fn key_routes(state: Option<&State>) -> Router {

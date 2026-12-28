@@ -37,6 +37,7 @@ mod push;
 pub mod registry;
 mod releases;
 mod roster;
+mod source;
 mod stack;
 mod status;
 mod subscriptions;

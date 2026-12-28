@@ -30,6 +30,8 @@ export const AUDIT_ACTIONS = [
   'project.renamed',
   'project.deleted',
   'project.assigned',
+  'project.repository_linked',
+  'project.repository_unlinked',
   'team.created',
   'team.renamed',
   'team.disbanded',

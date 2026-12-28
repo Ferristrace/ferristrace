@@ -28,6 +28,7 @@ pub mod profile;
 pub mod provisioning;
 pub mod push;
 pub mod releases;
+pub mod source;
 pub mod status;
 pub mod subscriptions;
 pub mod telemetry;
@@ -185,6 +186,10 @@ pub use releases::{
     Releases, TRAFFIC_HOUR_NANOS, Traffic, Watch,
 };
 pub use secret::{KEY_PREFIX, SecretHash, SessionToken};
+pub use source::{
+    BadSourceLink, Forge, LinkedService, Repository, RuntimeRoot, SourceDesk, SourceError,
+    SourceLink, SourceLinks, SourceRoot, TagPrefix,
+};
 pub use status::{
     ANNOUNCE_TICK_SECS, Accent, Agenda, AlertHistory, Announcement, BadStatusPage, Bulletin,
     CONFIRM_LIFETIME_SECS, ClaimedLetter, Closure, Component, ComponentDraft, ComponentEvent,
