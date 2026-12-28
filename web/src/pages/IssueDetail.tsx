@@ -11,6 +11,7 @@ import { ServiceDot } from '@/components/ft/bits'
 import { because } from '@/auth/client'
 import { useMembers } from '@/data/members'
 import { nameOf } from '@/data/profile'
+import { releasePath } from '@/data/releases'
 import {
   RANGES,
   shortPrint,
@@ -21,6 +22,7 @@ import {
   type IssueStatus,
 } from '@/data/issues'
 import { stamp } from '@/lib/format'
+import { regressedLabel } from '@/lib/regression'
 import { sorted, toggled, type Sorting } from '@/lib/sorting'
 import { cn } from '@/lib/utils'
 import { occurrenceValue, type OccurrenceKey } from './alerting/sorting'
@@ -68,6 +70,7 @@ function Known({
   const decide = useDecide()
   const { occurrences, asking } = useOccurrences(issue, rangeMs)
   const latest = occurrences[0]
+  const regressed = regressedLabel(issue)
   const [sorting, setSorting] = useState<Sorting<OccurrenceKey> | null>(null)
   const listed = sorted(occurrences, sorting, occurrenceValue)
   const dirOf = (key: OccurrenceKey) => (sorting?.key === key ? sorting.dir : null)
@@ -90,7 +93,11 @@ function Known({
       </nav>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h1 className="text-title">{issue.exception_type || 'Exception'}</h1>
-        {issue.regressed ? <Badge variant="warning">Regressed</Badge> : null}
+        {regressed ? (
+          <Badge variant="warning" className="max-w-full">
+            <span className="truncate">{regressed}</span>
+          </Badge>
+        ) : null}
         {issue.status === 'resolved' ? (
           <Badge variant="success">
             <CircleCheck />
@@ -237,6 +244,8 @@ function Known({
           <dl className="m-0 flex flex-col gap-2.5 p-3.5 text-control">
             <Detail label="First seen" value={stamp(issue.first_seen_at_ms)} mono />
             <Detail label="Last seen" value={stamp(issue.last_seen_at_ms)} mono />
+            {issue.introduced_in ? <Release label="Introduced in" service={issue.service} version={issue.introduced_in} /> : null}
+            {issue.regressed_in ? <Release label="Regressed in" service={issue.service} version={issue.regressed_in} /> : null}
             <Detail label="Events" value={`${issue.events.toLocaleString('en-US')} in this window`} />
             <Detail label="Service" value={issue.service} />
             <Detail
@@ -276,9 +285,24 @@ function Known({
       <p className="m-0 text-caption text-muted-foreground">
         The stack trace is the string the sdk recorded on the exception. FerrisTrace holds no source
         and no source maps, so there is no code to show around a frame. Resolving an issue keeps its
-        owner; an occurrence after that marks it Regressed without reopening it.
+        owner; an occurrence after that marks it Regressed without reopening it. An unresolved issue
+        is marked Regressed when a release at least doubles it, with 10 events or more, in the hour
+        after its deploy. Versions come from service.version on the span that threw.
       </p>
     </>
+  )
+}
+
+function Release({ label, service, version }: { label: string; service: string; version: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-3">
+      <dt className="text-muted-foreground">{label}</dt>
+      <dd className="m-0 min-w-0 break-all text-right">
+        <Link to={releasePath(service, version)} className="font-mono text-caption">
+          {version}
+        </Link>
+      </dd>
+    </div>
   )
 }
 

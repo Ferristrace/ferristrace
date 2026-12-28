@@ -11,6 +11,7 @@ import { Pager } from '@/components/ui/pager'
 import { EmptyState, PageHeader, ServiceDot } from '@/components/ft/bits'
 import { useMembers } from '@/data/members'
 import { nameOf, initialsOf } from '@/data/profile'
+import { releasePath } from '@/data/releases'
 import {
   ANY,
   COUNTS,
@@ -22,6 +23,7 @@ import {
   type IssueStatus,
 } from '@/data/issues'
 import { stamp } from '@/lib/format'
+import { regressedLabel } from '@/lib/regression'
 import { pagesOf } from '@/lib/paging'
 import { sorted, toggled, type Sorting } from '@/lib/sorting'
 import { cn } from '@/lib/utils'
@@ -276,8 +278,9 @@ export function Issues() {
           </Card>
           <p className="m-0 text-caption text-muted-foreground">
             An issue groups exceptions that share a service, a type and a message whose digits,
-            identifiers and quoted values have been normalised away. A resolved issue seen again is
-            marked Regressed.
+            identifiers and quoted values have been normalised away. An issue is marked Regressed
+            when it is seen again after it was resolved, or when a release at least doubles it, with
+            10 events or more, in the hour after its deploy.
           </p>
         </>
       )}
@@ -300,6 +303,7 @@ function Row({
   onChoose: () => void
   onOpen: () => void
 }) {
+  const regressed = regressedLabel(issue)
   return (
     <tr
       onClick={onOpen}
@@ -324,9 +328,9 @@ function Row({
             >
               {issue.exception_type || 'Exception'}
             </Link>
-            {issue.regressed ? (
-              <Badge variant="warning" size="xs">
-                Regressed
+            {regressed ? (
+              <Badge variant="warning" size="xs" className="max-w-full">
+                <span className="truncate">{regressed}</span>
               </Badge>
             ) : null}
           </span>
@@ -335,6 +339,21 @@ function Row({
             <span className="font-mono">{shortPrint(issue.fingerprint)}</span>
             <span aria-hidden>·</span>
             <span>first {stamp(issue.first_seen_at_ms)}</span>
+            {issue.introduced_in ? (
+              <>
+                <span aria-hidden>·</span>
+                <span className="min-w-0 truncate">
+                  introduced in{' '}
+                  <Link
+                    to={releasePath(issue.service, issue.introduced_in)}
+                    onClick={(event) => event.stopPropagation()}
+                    className="font-mono"
+                  >
+                    {issue.introduced_in}
+                  </Link>
+                </span>
+              </>
+            ) : null}
           </span>
         </div>
       </Td>
