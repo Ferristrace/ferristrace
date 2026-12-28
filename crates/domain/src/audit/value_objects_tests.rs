@@ -33,6 +33,8 @@ fn the_spellings_are_stable_and_dotted() {
             "project.renamed",
             "project.deleted",
             "project.assigned",
+            "project.repository_linked",
+            "project.repository_unlinked",
             "team.created",
             "team.renamed",
             "team.disbanded",

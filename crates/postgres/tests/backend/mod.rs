@@ -85,6 +85,10 @@ pub fn projects<C>(backend: &Postgres<C>) -> Each<'_, domain::Projects, C> {
     Each::over(backend)
 }
 
+pub fn source_links<C>(backend: &Postgres<C>) -> Each<'_, domain::SourceLinks, C> {
+    Each::over(backend)
+}
+
 pub fn roster<C>(backend: &Postgres<C>) -> Each<'_, domain::Roster, C> {
     Each::over(backend)
 }
@@ -196,6 +200,12 @@ forward!(Projects: Projects {
     fn rename(&self, org: TenantId, project: ProjectId, name: &ProjectName) -> Result<Renamed, StoreError>;
     fn forget(&self, org: TenantId, project: ProjectId) -> Result<bool, StoreError>;
     fn assign(&self, org: TenantId, project: ProjectId, team: Option<TeamId>) -> Result<Assigned, StoreError>;
+});
+
+forward!(SourceLinks: SourceLinks {
+    fn of(&self, org: TenantId, project: ProjectId) -> Result<Option<Vec<SourceLink>>, StoreError>;
+    fn put(&self, org: TenantId, project: ProjectId, link: &SourceLink) -> Result<bool, StoreError>;
+    fn remove(&self, org: TenantId, project: ProjectId, service: Option<&LinkedService>) -> Result<bool, StoreError>;
 });
 
 forward!(ApiKeys: ApiKeys {

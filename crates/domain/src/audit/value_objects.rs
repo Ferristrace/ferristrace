@@ -89,6 +89,8 @@ pub enum Action {
     ProjectRenamed,
     ProjectDeleted,
     ProjectAssigned,
+    ProjectRepositoryLinked,
+    ProjectRepositoryUnlinked,
     TeamCreated,
     TeamRenamed,
     TeamDisbanded,
@@ -151,7 +153,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Self; 70] = [
+    pub const ALL: [Self; 72] = [
         Self::OrgFounded,
         Self::OrgRenamed,
         Self::OrgLogoSet,
@@ -163,6 +165,8 @@ impl Action {
         Self::ProjectRenamed,
         Self::ProjectDeleted,
         Self::ProjectAssigned,
+        Self::ProjectRepositoryLinked,
+        Self::ProjectRepositoryUnlinked,
         Self::TeamCreated,
         Self::TeamRenamed,
         Self::TeamDisbanded,
@@ -237,6 +241,8 @@ impl Action {
             Self::ProjectRenamed => "project.renamed",
             Self::ProjectDeleted => "project.deleted",
             Self::ProjectAssigned => "project.assigned",
+            Self::ProjectRepositoryLinked => "project.repository_linked",
+            Self::ProjectRepositoryUnlinked => "project.repository_unlinked",
             Self::TeamCreated => "team.created",
             Self::TeamRenamed => "team.renamed",
             Self::TeamDisbanded => "team.disbanded",
