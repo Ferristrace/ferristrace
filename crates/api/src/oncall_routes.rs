@@ -648,8 +648,13 @@ where
     Ok(Json(PageBody::from(&acknowledged)))
 }
 
+const TO_APP_ROOT: &str = "../..";
+
 async fn acknowledge_link(Query(link): Query<AckLink>) -> Redirect {
-    Redirect::to(&format!("/ack?token={}", encoded(link.token.trim())))
+    Redirect::to(&format!(
+        "{TO_APP_ROOT}/ack?token={}",
+        encoded(link.token.trim())
+    ))
 }
 
 fn encoded(text: &str) -> String {

@@ -1071,7 +1071,7 @@ async fn confirmation_and_unsubscribe_links_land_on_the_page_and_refuse_forgerie
             (StatusCode::FORBIDDEN, None),
             (
                 StatusCode::SEE_OTHER,
-                Some("/status/acme?notice=confirmed".to_owned())
+                Some("../../status/acme?notice=confirmed".to_owned())
             ),
         ]
     );
@@ -1081,7 +1081,7 @@ async fn confirmation_and_unsubscribe_links_land_on_the_page_and_refuse_forgerie
         left.headers()
             .get("location")
             .and_then(|value| value.to_str().ok()),
-        Some("/status/acme?notice=unsubscribed")
+        Some("../../status/acme?notice=unsubscribed")
     );
     assert!(harness.status.subscribers().is_empty());
 }

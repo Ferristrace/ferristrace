@@ -1036,8 +1036,24 @@ fn web_routes(config: &Config) -> Router {
         );
         return Router::new();
     }
-    tracing::info!(root = %root.display(), "the web application is served");
-    web_router(root)
+    match web_router(root, &config.base_path) {
+        Ok(served) => {
+            tracing::info!(
+                root = %root.display(),
+                base_path = %config.base_path,
+                "the web application is served"
+            );
+            served
+        }
+        Err(refused) => {
+            tracing::warn!(
+                root = %root.display(),
+                reason = %refused,
+                "the web application cannot be served, so nothing is served at the root"
+            );
+            Router::new()
+        }
+    }
 }
 
 async fn serve_grpc(

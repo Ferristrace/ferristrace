@@ -1113,8 +1113,10 @@ where
     Ok(StatusCode::ACCEPTED)
 }
 
+const TO_APP_ROOT: &str = "../..";
+
 fn landed(landing: &Landing) -> Redirect {
-    Redirect::to(&landing.path())
+    Redirect::to(&format!("{TO_APP_ROOT}{}", landing.path()))
 }
 
 async fn confirm<S: Stack>(

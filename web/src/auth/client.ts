@@ -1,4 +1,5 @@
 import { noteResponse } from '@/lib/offline'
+import { served } from '@/lib/base'
 import { accessToken, sentOutdated } from './oidc'
 
 export class ApiError extends Error {
@@ -25,7 +26,7 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   const headers = new Headers(init.headers)
   const token = await accessToken()
   if (token) headers.set('authorization', `Bearer ${token}`)
-  const response = await fetch(path, { ...init, credentials: 'omit', headers })
+  const response = await fetch(served(path), { ...init, credentials: 'omit', headers })
   noteResponse(response)
   if (!response.ok) {
     const outdated = response.status === 401 && (await sentOutdated(token))

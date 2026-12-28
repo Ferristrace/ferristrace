@@ -86,6 +86,6 @@ pub use status_routes::{StatusRefused, status_router};
 pub use team_routes::{TeamRefused, team_router};
 pub use usage_routes::usage_router;
 pub use view_routes::{ViewRefused, view_router};
-pub use web_routes::web_router;
+pub use web_routes::{BasePath, BasePathError, WebPageError, web_router};
 pub use whoami_routes::{StandingRefused, me_router};
 pub use workspace_routes::{WorkspaceRefused, workspace_router};

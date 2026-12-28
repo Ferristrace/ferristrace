@@ -1,5 +1,6 @@
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
 import { hasAuthParams } from 'react-oidc-context'
+import { appPath } from '@/lib/base'
 import { isOutdated, isRefusal, retryDelay } from './renewal'
 
 export const RENEW_MARGIN_SECONDS = 60
@@ -149,7 +150,7 @@ export function keepFresh(): () => void {
 export const safeTarget = (target: unknown) =>
   typeof target === 'string' && target.startsWith('/') && !target.startsWith('//') ? target : '/'
 
-export const here = () => `${window.location.pathname}${window.location.search}${window.location.hash}`
+export const here = () => `${appPath()}${window.location.search}${window.location.hash}`
 
 export const isPublicPath = (path: string) => path.startsWith('/status/')
 
@@ -174,7 +175,7 @@ export function reauthenticate(target: string = here()): Promise<void> {
 
 async function toSignIn(target: string): Promise<void> {
   const current = manager
-  if (!current || isPublicPath(window.location.pathname) || signedOut()) return
+  if (!current || isPublicPath(appPath()) || signedOut()) return
   const last = Number(window.sessionStorage.getItem(LOOP_GUARD_KEY))
   await current.removeUser()
   if (Number.isFinite(last) && Date.now() - last < LOOP_GUARD_MS) {

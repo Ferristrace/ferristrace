@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ApiError } from '@/auth/client'
 import { StatusPageView } from '@/components/ft/StatusPageView'
 import { Markdown } from '@/lib/markdown'
+import { served } from '@/lib/base'
 import { useParams, useSearchParam } from '@/lib/router'
 import { useTheme } from '@/lib/theme'
 import { cn } from '@/lib/utils'
@@ -89,7 +90,7 @@ export function PublicPostmortem() {
   return (
     <div className={cn(themeClass, 'min-h-screen bg-background text-foreground')}>
       <main className="mx-auto flex max-w-[880px] flex-col gap-4 px-6 pb-16 pt-8">
-        <a className="text-control" href={backHref}>Back to the status page</a>
+        <a className="text-control" href={served(backHref)}>Back to the status page</a>
         <h1 className="text-[24px] font-semibold">{postmortem.title}</h1>
         <span className="text-caption text-muted-foreground">Published {new Date(postmortem.published_ms).toLocaleString('en-US')}</span>
         <article className="rounded-md border bg-card px-6 py-5"><Markdown source={postmortem.body} /></article>

@@ -2,6 +2,7 @@ use core::fmt;
 use std::net::SocketAddr;
 use std::num::{NonZeroU16, NonZeroU32};
 
+use ferristrace_api::BasePath;
 use ferristrace_clickhouse::SpanStoreSettings;
 use ferristrace_domain::DecompressedBytes;
 use ferristrace_domain::telemetry::{
@@ -37,6 +38,8 @@ pub struct Config {
     pub spans: Option<SpansConfig>,
     #[serde(default)]
     pub web_root: Option<String>,
+    #[serde(default)]
+    pub base_path: BasePath,
     #[serde(default)]
     pub tenants: Vec<TenantKey>,
     #[serde(default)]
@@ -373,6 +376,7 @@ impl Default for Config {
             redis_url: None,
             spans: None,
             web_root: None,
+            base_path: BasePath::default(),
             tenants: Vec::new(),
             oidc: None,
             agents: AgentsConfig::default(),
@@ -412,6 +416,22 @@ mod tests {
         AgentSetup, Config, FILE, McpConfig, OidcConfig, PlanConfig, StripeConfig, TenantAllowance,
         figment,
     };
+
+    #[test]
+    fn the_base_path_is_normalized_defaults_to_root_and_refuses_a_relative_one() {
+        figment::Jail::expect_with(|jail| {
+            let config: Config = figment().extract()?;
+            assert_eq!(config.base_path.as_str(), "/");
+
+            jail.set_env("FERRISTRACE_BASE_PATH", "/observability");
+            let config: Config = figment().extract()?;
+            assert_eq!(config.base_path.as_str(), "/observability/");
+
+            jail.set_env("FERRISTRACE_BASE_PATH", "observability");
+            assert!(figment().extract::<Config>().is_err());
+            Ok(())
+        });
+    }
 
     #[test]
     fn the_default_ports_are_the_otlp_ones() {
