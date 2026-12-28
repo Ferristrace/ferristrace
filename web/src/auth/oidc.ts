@@ -1,6 +1,6 @@
 import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts'
 import { hasAuthParams } from 'react-oidc-context'
-import { appPath } from '@/lib/base'
+import { appPath, appRoot } from '@/lib/base'
 import { isOutdated, isRefusal, retryDelay } from './renewal'
 
 export const RENEW_MARGIN_SECONDS = 60
@@ -18,8 +18,8 @@ export function createUserManager(authority: string, clientId: string): UserMana
   manager = new UserManager({
     authority,
     client_id: clientId,
-    redirect_uri: `${window.location.origin}/`,
-    post_logout_redirect_uri: `${window.location.origin}/`,
+    redirect_uri: appRoot(),
+    post_logout_redirect_uri: appRoot(),
     response_type: 'code',
     scope: 'openid profile email',
     userStore: new WebStorageStateStore({ store: window.localStorage }),

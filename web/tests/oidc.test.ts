@@ -65,6 +65,11 @@ beforeEach(() => {
   redirects = 0
 })
 
+test('the provider sends the person back to the root of the app', () => {
+  assert.equal(provider.settings.redirect_uri, 'https://app.test/')
+  assert.equal(provider.settings.post_logout_redirect_uri, 'https://app.test/')
+})
+
 describe('reading the access token of an expired session', () => {
   test('should renew it with the refresh token and send the new one', async () => {
     answer = async () => held('fresh', inSeconds(300))

@@ -104,7 +104,7 @@ config:
   oidc:
     enabled: false
     issuer: ""
-    # -- FerrisKey public web client (code flow with PKCE, no secret). Its redirect URI is the app origin with a trailing slash, its web origin the app origin.
+    # -- FerrisKey public web client (code flow with PKCE, no secret). Its redirect and post-logout redirect URIs are the app origin plus `FERRISTRACE_BASE_PATH` (set through `extraEnv`, `/` by default) with a trailing slash, its web origin the app origin alone.
     clientId: ""
   agents:
     # -- Issuer whose access tokens AI agents present. Empty means the OIDC issuer, or no agents when OIDC is off.
